@@ -154,6 +154,7 @@ abstract final class RelinkerOptions {
   static const breaking = {
     '--skip-sce-module',
     '--dry-run',
+    '--dry-run-json',
     '--autorun',
     '--verify-patches',
     '--verify-output',
