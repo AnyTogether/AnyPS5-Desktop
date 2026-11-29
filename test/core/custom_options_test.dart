@@ -106,7 +106,7 @@ void main() {
       for (final option in RelinkerOptions.breaking) {
         expect(relinkerProblem(option), OptionProblem(OptionProblemKind.breaksGame, option));
       }
-      expect(RelinkerOptions.breaking, hasLength(7));
+      expect(RelinkerOptions.breaking, hasLength(8));
     });
 
     test('--trace-imports has its own switch', () {
