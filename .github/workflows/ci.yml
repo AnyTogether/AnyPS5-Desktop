@@ -65,7 +65,7 @@ jobs:
       goldens: ${{ steps.goldens.outputs.run }}
     steps:
       # The merge commit and its parents: its first parent is the base it is compared with.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
@@ -94,13 +94,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       # The native hook builds the ATRAC9 decoder with the system compiler.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -126,13 +126,13 @@ jobs:
       matrix:
         shard: [0, 1]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       # The native hook builds the ATRAC9 decoder with the system compiler for flutter test too.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -156,11 +156,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -185,7 +185,7 @@ jobs:
       - name: Remake the golden files
         if: ${{ inputs.update_goldens }}
         run: flutter test --update-goldens $(grep -rl matchesGoldenFile test | sort)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: ${{ inputs.update_goldens }}
         with:
           name: updated-goldens
@@ -195,7 +195,7 @@ jobs:
       # The images the run made, beside what they were compared with: <name>_testImage.png is
       # the new picture, also for a golden with no file yet (test/flutter_test_config.dart). To
       # commit new goldens, the update_goldens run above still makes them all.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         id: failed-goldens
         if: failure()
         with:
@@ -223,12 +223,12 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES $CLIP_PLAYER_PACKAGES
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -346,7 +346,7 @@ jobs:
       - name: Check the packages as the release signing does
         if: github.event_name != 'pull_request'
         run: dart run tool/check_release_build.dart files build/packages/*.deb build/packages/*.AppImage build/packages/*.tar.gz
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: linux-packages
@@ -366,11 +366,11 @@ jobs:
         build/windows/x64/ANGLE.7z
         build/windows/x64/SDL2-*-win32-x64.zip
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -406,7 +406,7 @@ jobs:
           sdl2=$(tr -d '\r' < windows/CMakeLists.txt | sed -n 's/^set(SDL2_VERSION "\(.*\)")$/\1/p')
           [ -n "$media_kit" ] && [ -n "$sdl2" ] || { echo "::error::no version for the archives' cache"; exit 1; }
           echo "key=windows-archives-media_kit-$media_kit-sdl2-$sdl2" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v5
+      - uses: actions/cache/restore@v5.1.0
         id: archives-restore
         with:
           key: ${{ steps.archives.outputs.key }}
@@ -431,7 +431,7 @@ jobs:
           else
             echo "::warning::An archive did not arrive: not caching them"
           fi
-      - uses: actions/cache/save@v5
+      - uses: actions/cache/save@v5.1.0
         if: steps.archives-whole.outputs.whole == 'true'
         with:
           key: ${{ steps.archives.outputs.key }}
@@ -496,7 +496,7 @@ jobs:
           $setup = Get-Item build\installer\AnyPS5-Desktop-Setup-*.exe
           dart run tool/check_release_build.dart files $setup.FullName build\installer\AnyPS5-Desktop-windows-x64.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: windows-packages
@@ -515,14 +515,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       # The native hook builds the ATRAC9 decoder with the system compiler for flutter test too.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
