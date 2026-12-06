@@ -31,6 +31,18 @@ void main() {
       expect(Toolkit.locate([root], system: HostSystem.linux, environment: const {})?.root, root);
     });
 
+    test('on Linux a game also gets the allocator, which leaves the fingerprint as it was', () {
+      final root = makeFakeCheckout(p.join(temp.path, 'AnyPS5'));
+      final before = Toolkit(root).version;
+      final libraries = p.join(root, 'build', 'core', 'libs', 'libs');
+      File(p.join(libraries, Toolkit.allocatorLibrary)).writeAsStringSync('mimalloc');
+      File(p.join(libraries, 'libother.so')).writeAsStringSync('other');
+      final kit = Toolkit(root, system: HostSystem.linux);
+      expect(kit.libraryFiles.map(p.basename), ['libSceVideoOut.prx', 'libkernel.prx', 'libmimalloc.so']);
+      expect(kit.version, before);
+      expect(Toolkit(root, system: HostSystem.windows).libraryFiles.map(p.basename), isNot(contains('libmimalloc.so')));
+    });
+
     test('not built yet: no relinker, so not usable, but still the checkout', () {
       final root = makeFakeCheckout(p.join(temp.path, 'AnyPS5'), built: false);
       final kit = Toolkit(root);
