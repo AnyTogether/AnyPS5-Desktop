@@ -13,7 +13,7 @@ import 'host.dart';
 /// ```text
 /// toolkit/
 ///     relinker | relinker.exe
-///     libs/*.prx          (and the mingw runtime DLLs on Windows)
+///     libs/*.prx          (and the mingw runtime DLLs on Windows, libmimalloc.so on Linux)
 ///     version.txt         changes when the relinker or libraries change (a fingerprint without it)
 ///     patches/<TITLE>.toml  per-title byte patches (optional)
 /// ```
@@ -79,8 +79,8 @@ class Toolkit {
   }();
 
   /// "local-" and 12 hex digits from the name, size and modification time of the relinker, each
-  /// library and each patch (no file is read: a build's libraries are hundreds of megabytes);
-  /// null without a relinker.
+  /// library but the allocator and each patch (no file is read: a build's libraries are hundreds
+  /// of megabytes); null without a relinker.
   String? fingerprint() {
     final relinkerFile = File(relinker);
     if (!relinkerFile.existsSync()) return null;
@@ -95,7 +95,7 @@ class Toolkit {
     }
 
     add(relinkerFile);
-    libraryFiles.map(File.new).forEach(add);
+    libraryFiles.where((file) => p.basename(file) != allocatorLibrary).map(File.new).forEach(add);
     try {
       final patchFiles = Directory(patches).listSync().whereType<File>().where((file) => file.path.endsWith('.toml'));
       (patchFiles.toList()..sort((a, b) => a.path.compareTo(b.path))).forEach(add);
@@ -112,12 +112,16 @@ class Toolkit {
     return null;
   }
 
-  /// The files an installed game's libs/ gets: every .prx, and on Windows the DLLs beside them
-  /// (for a checkout, also the MinGW runtime from the compiler's folder).
+  /// The allocator a Linux game loads with APS5_MIMALLOC, from its libs/.
+  static const allocatorLibrary = 'libmimalloc.so';
+
+  /// The files an installed game's libs/ gets: every .prx, on Windows the DLLs beside them (for
+  /// a checkout, also the MinGW runtime from the compiler's folder) and on Linux the allocator.
   List<String> get libraryFiles {
     try {
       final files = Directory(libraries).listSync().whereType<File>().map((file) => file.path).where((path) {
         final extension = p.extension(path).toLowerCase();
+        if (system == HostSystem.linux && p.basename(path) == allocatorLibrary) return true;
         return extension == '.prx' || (system == HostSystem.windows && extension == '.dll');
       }).toList()..sort();
       final runtime = checkout?.runtimeLibraries ?? const <String>[];
