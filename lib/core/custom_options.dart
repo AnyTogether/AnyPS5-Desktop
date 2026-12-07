@@ -166,7 +166,13 @@ abstract final class RelinkerOptions {
   static const switched = {'--trace-imports'};
 
   /// Take the next word as their value.
-  static const withValue = {'--exclude-sce-module', '--windows-fixed-base', '--linux-fixed-base', '--macos-fixed-base'};
+  static const withValue = {
+    '--exclude-sce-module',
+    '--executable-module',
+    '--windows-fixed-base',
+    '--linux-fixed-base',
+    '--macos-fixed-base',
+  };
 
   /// Taken as they are.
   static const plain = {
