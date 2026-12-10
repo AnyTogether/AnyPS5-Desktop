@@ -11,6 +11,63 @@ section is copied into the release.
 
 Nothing yet.
 
+## 0.1.32
+
+- **Settings › About shows the people who build the launcher.** The owner (Utku Halis) is listed
+  first with their GitHub avatar. Under that, the other contributors appear as a grid of floating
+  avatars with commit counts; each opens that person's GitHub profile, from the mouse, the keys (← →
+  and Enter) or a controller. "See all on GitHub" opens the full contributors graph. The list is
+  loaded from the public GitHub API and falls back to the owner alone when offline. By Lenny4250gh.
+- **Selecting a game with a 4K background no longer freezes the launcher for about a second.** A
+  dump's `pic0.png` is often 3840x2160 (up to 15 MB), and drawing it for the first time held the
+  graphics thread for nearly a second (about 850 ms in a frame log, against 15 to 20 ms normally),
+  also when it was only the next game's picture being prepared. The launcher now makes one lighter
+  copy of each background (1920 px wide, 8 bits) in the background, once, in its cache folder
+  (`Cache\Artwork` on Windows, `~/.cache/AnyPS5/Artwork` on Linux), and draws that instead; the
+  original files are never touched. A background fades in when its copy is ready, and a picture the
+  launcher cannot read is drawn as before. By Lenny4250gh.
+- **A tap on a direction no longer skips a game when the launcher freezes for a moment.** If the
+  interface stalled right after the press (for example while a big background picture was being
+  drawn), the key's release stayed queued behind the freeze, the hold's repeat timer ran out first
+  and moved the selection once more, so Game 1 jumped to Game 3. A repeat that fires long after it
+  was due is now dropped and the wait starts over, for the keyboard and the controller alike; a
+  direction really still held goes on repeating. By Lenny4250gh.
+- **The glow around the focused Settings section is no longer cut off on its left.** With a
+  controller on the section list, the glow spread freely on the right but was clipped by the list's
+  edge on the left. The list now has room for it on both sides, and the tabs stay where they were.
+  By Lenny4250gh.
+- **Interface sounds are softer and deeper, closer to the PS5's.** Moving, selecting, going back, a
+  trophy, a call, the end of a row and the pointer arriving on something are now low and round: F4,
+  A4 and C5 with their octave below, a gentle rise instead of a tick and a soft fall, with almost
+  all of the sound under 1 kHz. The macOS launcher plays the same sounds. They keep their level, the
+  volume setting and the Interface sounds switch. By Lenny4250gh.
+- **Artwork cache follows library changes while the launcher is open.** A background replaced on
+  disk (same path, new size or modification time) is re-copied instead of showing the old lighter
+  image until the next start. Copies of games that left the library, or of pictures that were
+  replaced, are deleted from the cache after a scan so they do not accumulate. By Lenny4250gh.
+- **Backgrounds that are already light enough are not read in full only to be left alone.** The PNG
+  header (33 bytes) is enough to decide; a 4K file is opened only when a lighter copy is actually
+  needed. By Lenny4250gh.
+- **A background whose lighter copy is already ready is drawn without an extra fade.** Home’s
+  cross-fade remains the only transition; the copy does not start at opacity 0 again when it was
+  ready at the first build (and the drift scale is not interrupted by an opacity layer). By
+  Lenny4250gh.
+- **A game's background drifts smoothly again.** The slow zoom of the selected game's picture had
+  started to move in small steps, like a stuttering video, since the picture is drawn from its
+  lighter copy. The picture is now drawn by itself while it zooms, as it was before, and is only
+  faded in when it had to wait for its copy. By Lenny4250gh.
+- **The Windows and Linux launcher icon has a crisper play mark.** The triangle is a little larger,
+  so it reads better at the small sizes of the taskbar and the window list, in every size of the
+  Windows icon (16 to 256 px) and the Linux 256 and 512 px icons. The Mac launcher's icon follows
+  it. By Lenny4250gh.
+- **`APS5_MIMALLOC=1` works in games unlocked on Linux.** The switch restarts a game with
+  `libmimalloc.so` preloaded, but a game's `libs` folder only got the `.prx` libraries, so it
+  silently did nothing. The installer now copies or links `libmimalloc.so` with them. A game
+  unlocked before needs unlocking again to get it.
+- **Custom relinker options follow the newer relinker.** `--executable-module` (with its value) is
+  accepted, and `--dry-run-json` is refused as `--dry-run` is, since it writes no game. The Mac
+  launcher takes the same lists.
+
 ## 0.1.31
 
 - **The PS2 emulator is a download of its own.** Settings › Emulators shows Download the PS2
