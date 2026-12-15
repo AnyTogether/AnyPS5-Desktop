@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import '../ui/retro_host/fake_retro_host_session.dart';
 import 'fixtures.dart';
+import 'ps3_disc.dart';
 import 'retro_host_release_fixture.dart';
 import 'ui_support.dart';
 
@@ -21,7 +22,7 @@ import 'ui_support.dart';
 /// variable), and a fake host session for every host started in it: [sessions] in order, a new one
 /// made for a host started once every session there was used. With `ps2`, LRPS2 is beside the
 /// host too (the signed release with PS2 for [withRelease]), and the games folder also has a PS2
-/// disc ([ps2Game]). With `secondPs1`, the games folder has another PS1 disc ([secondPs1Game]).
+/// disc ([ps2Game]); with `ps3`, parallel-ps3 and a PS3 disc folder ([ps3Game]) in the same way. With `secondPs1`, the games folder has another PS1 disc ([secondPs1Game]).
 class Ps1Launcher {
   Ps1Launcher._({
     required bool hostFound,
@@ -29,17 +30,21 @@ class Ps1Launcher {
     FakeRetroHostSession? session,
     Uri? retroHostApi,
     bool ps2 = false,
+    bool ps3 = false,
     bool secondPs1 = false,
+    Future<String?> Function(String label, List<String> extensions)? pickFile,
   }) : sessions = [session ?? FakeRetroHostSession()] {
     final temp = temporaryFolder('ps1-host');
     final hostFolder = Directory(p.join(temp.path, 'host'))..createSync();
     host = (File(p.join(hostFolder.path, 'anyps5-retro-host'))..createSync()).path;
     core = (File(p.join(hostFolder.path, RetroHostInstall.coreName(HostSystem.current)))..createSync()).path;
     if (ps2 && !release) File(p.join(hostFolder.path, RetroHostInstall.ps2CoreName(HostSystem.current))).createSync();
+    if (ps3 && !release) File(p.join(hostFolder.path, RetroHostInstall.ps3CoreName(HostSystem.current))).createSync();
     fixture = makeFixture(
       withToolkit: false,
       environment: {if (hostFound && !release) RetroHostInstall.variable: host},
       retroHostApi: retroHostApi,
+      pickFile: pickFile,
       retroHostKeys: release || retroHostApi != null ? retroHostFixtureKeys() : null,
     );
     folders.add(temp);
@@ -62,6 +67,12 @@ class Ps1Launcher {
         jsonEncode({'platform': 'ps2', 'titleId': 'SLUS20001', 'name': 'Sky Racer', 'disc': 'Sky Racer.iso'}),
       );
     }
+    if (ps3) {
+      final ps3Folder = Directory(p.join(model.root!, 'Star Racer'))..createSync();
+      ps3Disc = (File(p.join(ps3Folder.path, 'PS3_DISC.SFB'))..createSync()).path;
+      File(p.join(ps3Folder.path, 'PS3_GAME', 'USRDIR', 'EBOOT.BIN')).createSync(recursive: true);
+      writePs3Title(ps3Folder.path);
+    }
     model.setRetroLibrary(true);
     game = model.games.singleWhere((game) => game.retro?.platform == RetroPlatform.ps1 && game.name == 'Night Racer');
     model.retroStatusEvery = const Duration(hours: 1);
@@ -80,14 +91,18 @@ class Ps1Launcher {
     FakeRetroHostSession? session,
     Uri? retroHostApi,
     bool ps2 = false,
+    bool ps3 = false,
     bool secondPs1 = false,
+    Future<String?> Function(String label, List<String> extensions)? pickFile,
   }) : this._(
          hostFound: hostFound,
          release: false,
          session: session,
          retroHostApi: retroHostApi,
          ps2: ps2,
+         ps3: ps3,
          secondPs1: secondPs1,
+         pickFile: pickFile,
        );
 
   /// A launcher whose host is the recorded signed release, installed into its storage, as a
@@ -98,6 +113,8 @@ class Ps1Launcher {
     Uri? retroHostApi,
     bool ps2 = false,
     bool addPs2 = true,
+    bool ps3 = false,
+    bool addPs3 = true,
   }) async {
     final launcher = Ps1Launcher._(
       hostFound: true,
@@ -105,8 +122,15 @@ class Ps1Launcher {
       session: session,
       retroHostApi: retroHostApi,
       ps2: ps2,
+      ps3: ps3,
     );
-    await installRetroHostFixture(RetroHostStore(launcher.model.paths.retroHost).folder, ps2: ps2, addPs2: addPs2);
+    await installRetroHostFixture(
+      RetroHostStore(launcher.model.paths.retroHost).folder,
+      ps2: ps2,
+      addPs2: ps2 && addPs2,
+      ps3: ps3,
+      addPs3: ps3 && addPs3,
+    );
     return launcher;
   }
 
@@ -124,6 +148,12 @@ class Ps1Launcher {
 
   /// The PS2 game, when the launcher was made with `ps2`.
   Game get ps2Game => model.games.singleWhere((game) => game.retro?.platform == RetroPlatform.ps2);
+
+  /// The PS3 disc's PS3_DISC.SFB, when the launcher was made with `ps3`.
+  String? ps3Disc;
+
+  /// The PS3 game, when the launcher was made with `ps3`.
+  Game get ps3Game => model.games.singleWhere((game) => game.retro?.platform == RetroPlatform.ps3);
 
   /// The other PS1 game, when the launcher was made with `secondPs1`.
   Game get secondPs1Game => model.games.singleWhere((game) => game.name == 'Day Racer');

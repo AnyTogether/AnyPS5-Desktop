@@ -162,28 +162,31 @@ void main() {
   });
 
   test('the defaults of the settings not chosen: fix wobbly 3D for PS1, sharper textures for PS2', () {
-    expect(retroGraphicsDefaults({}, ps2: false), {
+    expect(retroGraphicsDefaults({}, console: RetroConsole.ps1), {
       'swanstation_GPU_PGXPEnable': 'true',
       'swanstation_GPU_TrueColor': 'true',
     });
     expect(
-      retroGraphicsDefaults({'swanstation_GPU_ResolutionScale': '4'}, ps2: false),
-      retroGraphicsDefaults({}, ps2: false),
+      retroGraphicsDefaults({'swanstation_GPU_ResolutionScale': '4'}, console: RetroConsole.ps1),
+      retroGraphicsDefaults({}, console: RetroConsole.ps1),
       reason: 'textures are not smoothed for the player at any resolution',
     );
     expect(
       retroGraphicsDefaults({
         'swanstation_GPU_TextureFilter': 'xBR',
         'swanstation_GPU_PGXPEnable': 'false',
-      }, ps2: false),
+      }, console: RetroConsole.ps1),
       {'swanstation_GPU_TrueColor': 'true'},
     );
-    expect(retroGraphicsDefaults({}, ps2: true), {'pcsx2_anisotropic_filtering': '16x'});
-    expect(retroGraphicsDefaults({'pcsx2_anisotropic_filtering': 'disabled'}, ps2: true), isEmpty);
+    expect(retroGraphicsDefaults({}, console: RetroConsole.ps2), {'pcsx2_anisotropic_filtering': '16x'});
+    expect(retroGraphicsDefaults({'pcsx2_anisotropic_filtering': 'disabled'}, console: RetroConsole.ps2), isEmpty);
     for (final ps2 in [false, true]) {
       final widescreen = ps2 ? retroWidescreenPs2 : retroWidescreenPs1;
       expect(
-        retroGraphicsDefaults({}, ps2: ps2).keys.toSet().intersection(widescreen.keys),
+        retroGraphicsDefaults(
+          {},
+          console: ps2 ? RetroConsole.ps2 : RetroConsole.ps1,
+        ).keys.toSet().intersection(widescreen.keys),
         isEmpty,
         reason: 'widescreen is never chosen for the player',
       );

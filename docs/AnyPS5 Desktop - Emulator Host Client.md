@@ -410,7 +410,7 @@ What the launcher does with them:
   `SYSTEMS`, on the `ps2-release` branch at 4599660 the same three): an LRPS2
   package whose `.files` names it otherwise is refused.
   `RetroHostStore.installed` names it when the LRPS2 package is installed and
-  its `.files` lists it (`RetroHostRelease.installedHasPs2Core`), as
+  its `.files` lists it (`RetroHostRelease.installedHasCore`), as
   `checkBeforeStart` decides it, so a stray `pcsx2_libretro` file in the host
   folder is neither offered nor checked; `RetroHostInstall.locate` names it
   when it is beside an unchecked host. Without the LRPS2 package PS2 is not
@@ -471,6 +471,30 @@ reads the host's own `call-start-ps2.json` and `call-status-ps2-no-bios.json`.
 Two more fixture tests give the client the `ps2` welcome without and with
 `ps2ResolutionLimits`: without it, a `start` or `option` with
 `pcsx2_upscale_multiplier` throws before it is sent.
+
+## PS3 games
+
+A host that lists `ps3` (`RetroHostClient.canPlayPs3`) also plays PS3 games, on
+parallel-ps3 (host PR #32, `docs/ps3.md`; experimental). It follows "PS2 games"
+throughout: `RetroHostInstall.ps3Core` is `parallel_ps3_libretro` beside the host,
+from the release's own `-ps3` package (`RetroHostCorePackage.ps3`), checked and
+held with the others before every start whatever game it is for. The client
+throws on a `start` with `console` `ps3` to a host without `ps3`, and on one with
+`initialDisc`; `status.console` `"ps3"` is taken only from a host that lists it.
+`saves` is sent because the protocol asks for it, but the games' saves are in
+`parallel-ps3/dev_hdd0` in the system directory, and `states` is never sent.
+
+[`test/fixtures/retro_host_ps3_recording.json`](../test/fixtures/retro_host_ps3_recording.json)
+is what the Windows build of host PR #32 (08d68b6) with the real core (b5be01e and
+the host's patches) sent with no firmware, with a file that is none, and for a
+refused `initialDisc`, read by
+[`test/support/ps3_host_recording.dart`](../test/support/ps3_host_recording.dart)
+and checked in
+[`test/core/retro_host/retro_status_ps3_test.dart`](../test/core/retro_host/retro_status_ps3_test.dart).
+[`test/fixtures/retro_host_release_ps3`](../test/fixtures/retro_host_release_ps3/SHA256SUMS)
+is a 1.3.0 release of stand-ins with all three packages, packed by that commit's
+`package_release.py` and signed with the fixture key, checked for each system in
+[`test/core/retro_host/retro_host_ps3_package_test.dart`](../test/core/retro_host/retro_host_ps3_package_test.dart).
 
 ## Save states
 
@@ -1174,19 +1198,14 @@ when `ANYPS5_RETRO_HOST_CHECKOUT` is set.
   ("Debug and test builds" above) is compiled in release mode but is no
   release and is never published. A host pull request of its own, separate
   from the host's release packaging, adds test builds to that text.
-- **Only 1.0.0 is published.** The host repository's one signed release,
-  v1.0.0, holds the host and SwanStation: no save states and no LRPS2. A
-  release build downloads it; before it, the path was tested with a real
-  release that the host repository's release workflow packed, signed with the
-  test key ([Emulator host UI](<AnyPS5 Desktop - Emulator Host UI.md>), "Against the real host").
 - **The protocol's storage sentence.** protocol.md at 9052aff still says the
   host lives in the launcher's own directory; the launcher keeps a downloaded
   host in its data folder (above), since an AppImage's directory is read-only.
   The host repository's release pull request changes that text.
-- **No signed release ships LRPS2 yet.** The split release is host PR #22;
-  until it is merged and a release (1.1.0) is published, every signed host is
-  1.0.0 and offers no PS2 emulator. The PS2 path was tested against the
-  recorded `retro_host_release_lrps2` fixture, not a published release.
+- **No signed release ships parallel-ps3 yet.** Host PR #32 is not merged; the
+  newest release, 1.2.0, has the host, SwanStation and LRPS2, so no launcher
+  offers the PS3 emulator. Its path was tested against the recorded
+  `retro_host_release_ps3` fixture and that pull request's CI build.
 - **No update check on its own.** A newer host is looked for only when the
   player selects the emulator's row in Settings › Emulators, as ffmpeg's
   download works. Nothing asks GitHub unprompted.

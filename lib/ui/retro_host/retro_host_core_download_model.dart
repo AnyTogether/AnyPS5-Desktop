@@ -8,8 +8,8 @@ import '../app_model.dart';
 import '../strings.dart';
 import 'retro_host_download_model.dart';
 
-/// A core package as an emulator of its own: today the PS2 emulator, LRPS2, which the player adds
-/// beside the installed host from the host's own release and removes again (protocol.md "Finding
+/// A core package as an emulator of its own: the PS2 emulator, LRPS2, or the PS3 emulator,
+/// parallel-ps3 (experimental), which the player adds beside the installed host from the host's own release and removes again (protocol.md "Finding
 /// and checking the host", "Adding a core package"). A player who never adds it never downloads
 /// it. It moves with the host: a host update puts in place the same packages from the new release
 /// ([RetroHostDownloadModel.download]). Offered only while the installed host's release has the
@@ -22,6 +22,18 @@ class RetroHostCoreDownloadModel {
   final RetroHostCorePackage core;
 
   AppModel get app => host.app;
+
+  /// What the names of its texts start with.
+  String get _words => switch (core) {
+    RetroHostCorePackage.lrps2 => 'retroHostPs2',
+    RetroHostCorePackage.ps3 => 'retroHostPs3',
+  };
+
+  /// What the ids of its rows start with.
+  String get _row => switch (core) {
+    RetroHostCorePackage.lrps2 => 'retro-host-ps2',
+    RetroHostCorePackage.ps3 => 'retro-host-ps3',
+  };
 
   /// Whether the package is added beside the installed host, as the host's last look found it.
   bool get installed => host.installed != null && host.installedCores.contains(core);
@@ -47,20 +59,20 @@ class RetroHostCoreDownloadModel {
   /// A download or a removal is under way: the host is not downloaded meanwhile.
   bool get busy => downloading || _removing;
 
-  /// Whether a change to the host's folder must wait: the host or this package is being changed,
+  /// Whether a change to the host's folder must wait: the host or a core package is being changed,
   /// or the launcher is going.
-  bool get _blocked => busy || host.downloading || host.installing || host.closed;
+  bool get _blocked => host.coreBusy || host.downloading || host.installing || host.closed;
 
   /// Downloads the package from the installed host's release, checks it against the SHA256SUMS
   /// kept beside the host and adds it there, the host kept for the next game shut down first.
-  /// The first one added turns its games on (Run PS2 games in the separate host). Runs only when
+  /// The first one added turns its games on (Run PS2, or PS3, games in the separate host). Runs only when
   /// the player pressed for it; said to the player however it ends.
   Future<void> add() async {
     if (_blocked) return;
     final source = app.services.retroHostReleases;
     if (source == null) return;
     if (host.hostInUse) {
-      app.show(T.text('retroHostPs2CloseGame'));
+      app.show(T.text('${_words}CloseGame'));
       return;
     }
     final cancel = DownloadCancel();
@@ -90,9 +102,9 @@ class RetroHostCoreDownloadModel {
       progress = const ToolkitProgress(ToolkitPhase.unpack, 1, 1);
       host.installing = true;
       app.refresh();
-      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('retroHostPs2CloseGame'));
+      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('${_words}CloseGame'));
       await app.stopKeptRetroHost();
-      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('retroHostPs2CloseGame'));
+      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('${_words}CloseGame'));
       if (host.closed) return;
       if (cancel.cancelled) throw ToolkitFailure(ToolkitFailureKind.cancelled, 'the download was stopped');
       placing = true;
@@ -103,26 +115,23 @@ class RetroHostCoreDownloadModel {
         host.lookAgain();
         rethrow;
       }
-      if (!app.preferences.retroHostPs2) {
-        app.preferences.retroHostPs2 = true;
-        app.savePreferences();
-      }
+      _turnOn();
       host.lookAgain();
       app.sounds.play(Cue.unlocked);
-      app.show(T.format('retroHostPs2Ready', ['${host.version}']));
+      app.show(T.format('${_words}Ready', ['${host.version}']));
     } on FileSystemException catch (failure) {
       error = failure.osError?.message ?? failure.message;
-      app.show(T.format('retroHostPs2DownloadFailed', [error!]));
+      app.show(T.format('${_words}DownloadFailed', [error!]));
     } on ToolkitFailure catch (failure) {
       switch (failure.kind) {
         case ToolkitFailureKind.cancelled:
           break;
         case ToolkitFailureKind.notAvailable:
           notYet = true;
-          app.show(T.text('retroHostPs2NotYet'));
+          app.show(T.text('${_words}NotYet'));
         default:
           error = failure.message;
-          app.show(T.format('retroHostPs2DownloadFailed', [failure.message]));
+          app.show(T.format('${_words}DownloadFailed', [failure.message]));
       }
     } finally {
       host.installing = false;
@@ -133,12 +142,31 @@ class RetroHostCoreDownloadModel {
     }
   }
 
+  /// Its games play in the host from now on. [RetroHostDownloadModel.lookAgain], right after, scans
+  /// the library again where that changes what it lists.
+  void _turnOn() {
+    final preferences = app.preferences;
+    switch (core) {
+      case RetroHostCorePackage.lrps2:
+        if (preferences.retroHostPs2) return;
+        preferences.retroHostPs2 = true;
+      case RetroHostCorePackage.ps3:
+        if (preferences.retroHostPs3) return;
+        preferences.retroHostPs3 = true;
+    }
+    app.savePreferences();
+  }
+
+  /// What the player is told when the host's update to [version] has no such package, which is then
+  /// gone.
+  String droppedText(RetroHostVersion version) => T.format('${_words}Dropped', ['$version']);
+
   /// Removes the package from beside the host, the host kept for the next game shut down first.
-  /// Its games' setting, BIOS, memory cards and save states stay.
+  /// Its games' setting, BIOS or firmware, and saves stay.
   Future<void> remove() async {
     if (_blocked || !installed) return;
     if (host.hostInUse) {
-      app.show(T.text('retroHostPs2CloseGame'));
+      app.show(T.text('${_words}CloseGame'));
       return;
     }
     _removing = true;
@@ -146,11 +174,11 @@ class RetroHostCoreDownloadModel {
     app.refresh();
     try {
       await app.stopKeptRetroHost();
-      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('retroHostPs2CloseGame'));
+      if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('${_words}CloseGame'));
       host.store.removeCore(core);
-      app.show(T.text('retroHostPs2Removed'));
+      app.show(T.text('${_words}Removed'));
     } on ToolkitFailure catch (failure) {
-      app.show(T.format('retroHostPs2RemoveFailed', [failure.message]));
+      app.show(T.format('${_words}RemoveFailed', [failure.message]));
     } finally {
       _removing = false;
       host.installing = false;
@@ -174,8 +202,8 @@ class RetroHostCoreDownloadModel {
     if (downloading) {
       return [
         retroDownloadProgressRow(
-          id: 'retro-host-ps2-download',
-          title: 'retroHostPs2Downloading',
+          id: '$_row-download',
+          title: '${_words}Downloading',
           progress: progress,
           placing: placing,
           cancel: cancel,
@@ -185,18 +213,18 @@ class RetroHostCoreDownloadModel {
     if (installed) {
       return [
         PanelRow(
-          id: 'retro-host-ps2-download',
-          title: T.format('retroHostPs2Installed', ['${host.version}']),
-          detail: T.text('retroHostPs2InstalledDetail'),
+          id: '$_row-download',
+          title: T.format('${_words}Installed', ['${host.version}']),
+          detail: T.text('${_words}InstalledDetail'),
           kind: ActionRow(() => unawaited(host.download())),
         ),
       ];
     }
     return [
       PanelRow(
-        id: 'retro-host-ps2-download',
-        title: T.text('retroHostPs2Download'),
-        detail: error ?? T.text(notYet ? 'retroHostPs2NotYet' : 'retroHostPs2DownloadDetail'),
+        id: '$_row-download',
+        title: T.text('${_words}Download'),
+        detail: error ?? T.text('$_words${notYet ? 'NotYet' : 'DownloadDetail'}'),
         kind: ActionRow(() => unawaited(add())),
       ),
     ];
@@ -208,9 +236,9 @@ class RetroHostCoreDownloadModel {
     if (uncheckedHost || !installed || _blocked) return const [];
     return [
       PanelRow(
-        id: 'retro-host-ps2-remove',
-        title: T.text('retroHostPs2Remove'),
-        detail: T.text('retroHostPs2RemoveDetail'),
+        id: '$_row-remove',
+        title: T.text('${_words}Remove'),
+        detail: T.text('${_words}RemoveDetail'),
         kind: ActionRow(() => unawaited(remove()), destructive: true),
       ),
     ];

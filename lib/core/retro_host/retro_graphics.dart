@@ -168,15 +168,17 @@ final retroGraphicsPerGameKeys = {
 ///
 /// - PS1: fix wobbly 3D on; true colour on, which DuckStation now has by default, with
 ///   SwanStation's scaled dithering left on;
-/// - PS2: sharper textures on.
+/// - PS2: sharper textures on;
+/// - PS3: nothing. The launcher offers no graphics setting of parallel-ps3 yet.
 ///
 /// Smooth textures and widescreen are not among them: the cores start with the console's own
 /// textures and picture. SwanStation's per-game list turns neither off for the games it breaks
 /// (bilinear filtering seams 2D sprites, fonts and tiled backgrounds), as it does PGXP and true
 /// colour. A setting the player chose any value of is left out whole.
-Map<String, String> retroGraphicsDefaults(Map<String, String> kept, {required bool ps2}) {
+Map<String, String> retroGraphicsDefaults(Map<String, String> kept, {required String console}) {
   bool chosen(RetroGraphicsSetting setting) => setting.keys.any(kept.containsKey);
-  if (ps2) {
+  if (console == RetroConsole.ps3) return const {};
+  if (console == RetroConsole.ps2) {
     return {if (!chosen(retroSharperTextures)) _anisotropic: '16x'};
   }
   return {if (!chosen(retroFixWobbly3d)) _pgxp: 'true', retroTrueColorKey: 'true'};
@@ -230,7 +232,8 @@ class RetroGraphicsChoice {
   /// label, so the row never claims a value the game does not have, and choosing an offer sets it
   /// whole.
   static RetroGraphicsChoice? of(RetroStatus? status, RetroGraphicsSetting setting) {
-    if (status == null || (status.console == RetroConsole.ps2) != setting.ps2) return null;
+    if (status == null || status.console == RetroConsole.ps3) return null;
+    if ((status.console == RetroConsole.ps2) != setting.ps2) return null;
     if (setting.needsGpu && !status.hardware) return null;
     final option = status.options[setting.key];
     if (option == null) return null;

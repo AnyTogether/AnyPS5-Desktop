@@ -28,7 +28,9 @@ and **PS2 BIOS folder** do the same for PS2 discs instead of PCSX2. LRPS2 is a
 download of its own, **Download the PS2 emulator**, offered beside the PS1
 emulator's row once the installed host's release has it, and removed again
 with **Remove the PS2 emulator**; without it there are no other PS2 rows, and
-PS2 games stay in PCSX2. That path is
+PS2 games stay in PCSX2. PS3 discs have the same, marked experimental, with
+parallel-ps3 instead of RPCS3 and **PS3 firmware** instead of a BIOS folder,
+once a host release ships it. That path is
 described in [The emulator host in the launcher](<AnyPS5 Desktop - Emulator Host UI.md>).
 
 ## Discovery

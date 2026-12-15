@@ -355,7 +355,7 @@ void main() {
         for (final (folder, name) in [
           (model.paths.retroPs2Bios, 'kept-bios.bin'),
           (model.paths.retroPs2Saves, 'kept-card.ps2'),
-          (model.paths.retroStates('Cue Racer', ps2: true), 'kept.state'),
+          (model.paths.retroStates('Cue Racer', console: RetroConsole.ps2), 'kept.state'),
         ])
           File(p.join(folder, name))
             ..createSync(recursive: true)

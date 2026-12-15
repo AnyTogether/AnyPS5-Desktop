@@ -13,8 +13,8 @@ import 'retro_host_core_download_model.dart';
 
 /// The PS1 emulator host as a managed download, as ffmpeg is: Settings › Emulators offers it from
 /// the host repository's signed releases, the player presses to download or update it, and it is
-/// checked on download and before every game ([RetroHostStore]). The PS2 emulator is a download of
-/// its own from the same release ([ps2]), which moves with the host. A debug build that runs the
+/// checked on download and before every game ([RetroHostStore]). The PS2 and PS3 emulators are
+/// downloads of their own from the same release ([cores]), which move with the host. A debug build that runs the
 /// host `ANYPS5_RETRO_HOST` names offers none.
 class RetroHostDownloadModel {
   RetroHostDownloadModel(this.app)
@@ -27,6 +27,15 @@ class RetroHostDownloadModel {
 
   /// The PS2 emulator, LRPS2, added beside the installed host from its release.
   late final ps2 = RetroHostCoreDownloadModel(this, RetroHostCorePackage.lrps2);
+
+  /// The PS3 emulator, parallel-ps3, added in the same way.
+  late final ps3 = RetroHostCoreDownloadModel(this, RetroHostCorePackage.ps3);
+
+  /// The core packages' downloads, in the order Settings › Emulators lists them.
+  late final cores = [ps2, ps3];
+
+  /// A core package is being downloaded or removed: nothing else changes the host's folder.
+  bool get coreBusy => cores.any((core) => core.busy);
 
   /// The installed host to start, as [RetroHostStore.installed] last found it; checked before each
   /// start all the same.
@@ -116,7 +125,7 @@ class RetroHostDownloadModel {
   /// it in place. Runs only when the player pressed for it; said to the player however it ends.
   /// The first host installed turns on Run PS1 games in the separate host.
   Future<void> download() async {
-    if (downloading || ps2.busy || _closed) return;
+    if (downloading || coreBusy || _closed) return;
     final source = app.services.retroHostReleases;
     if (source == null || store.system == null) return;
     if (hostInUse) {
@@ -130,7 +139,7 @@ class RetroHostDownloadModel {
     progress = const ToolkitProgress(ToolkitPhase.download, 0, 0);
     app.refresh();
     final before = store.version;
-    final cores = store.installedCores;
+    final added = store.installedCores;
     var shown = -1;
     try {
       final release = RetroHostStore.newest(await source.all());
@@ -145,7 +154,7 @@ class RetroHostDownloadModel {
       }
       final download = await store.fetch(
         release,
-        cores: cores,
+        cores: added,
         cancel: cancel,
         onProgress: (next) {
           progress = next;
@@ -169,17 +178,19 @@ class RetroHostDownloadModel {
       app.refresh();
       final RetroHostVersion version;
       try {
-        version = await store.putInPlace(download, cores: cores);
+        version = await store.putInPlace(download, cores: added);
       } finally {
         lookAgain();
       }
       broken = null;
       if (before == null) app.setRetroHostPs1(true);
       app.sounds.play(Cue.unlocked);
-      final dropped = cores.difference(store.installedCores);
-      app.show(
-        T.format(dropped.contains(RetroHostCorePackage.lrps2) ? 'retroHostPs2Dropped' : 'retroHostReady', ['$version']),
-      );
+      final kept = store.installedCores;
+      final dropped = [
+        for (final core in cores)
+          if (added.contains(core.core) && !kept.contains(core.core)) core.droppedText(version),
+      ];
+      app.show(dropped.isEmpty ? T.format('retroHostReady', ['$version']) : dropped.join(' '));
     } on FileSystemException catch (failure) {
       error = failure.osError?.message ?? failure.message;
       app.show(T.format('retroHostDownloadFailed', [error!]));
@@ -230,7 +241,9 @@ class RetroHostDownloadModel {
   void close() {
     _closed = true;
     cancel();
-    ps2.cancel();
+    for (final core in cores) {
+      core.cancel();
+    }
   }
 
   /// A game plays in a host, or one is starting.
