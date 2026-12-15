@@ -36,6 +36,9 @@ enum RetroPlatform {
 
   /// The emulator the launcher starts the console's discs with.
   final String emulator;
+
+  /// The console's short name, the same in every language.
+  String get console => name.toUpperCase();
 }
 
 /// A disc an emulator plays: its console, and the file handed to the emulator (a cue sheet,
