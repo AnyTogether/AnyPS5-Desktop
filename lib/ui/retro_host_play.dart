@@ -533,15 +533,12 @@ extension RetroHostPlaying on AppModel {
       final file = failure.file == null ? '' : ' (${failure.file} failed)';
       _padLog?.call('emulator host: ${install.host} failed its check$file: ${failure.message}');
       retroHostDownload.failedCheck(failure.message);
-      if (!_disposed) {
-        show(
-          T.text(switch (platform) {
-            RetroPlatform.ps1 => 'retroHostCheckFailed',
-            RetroPlatform.ps2 => 'retroHostPs2CheckFailed',
-            RetroPlatform.ps3 => 'retroHostPs3CheckFailed',
-          }),
-        );
-      }
+      final words = switch (platform) {
+        RetroPlatform.ps1 => 'retroHostCheckFailed',
+        RetroPlatform.ps2 => 'retroHostPs2CheckFailed',
+        RetroPlatform.ps3 => 'retroHostPs3CheckFailed',
+      };
+      if (!_disposed) show(T.text(words));
       rethrow;
     }
   }
