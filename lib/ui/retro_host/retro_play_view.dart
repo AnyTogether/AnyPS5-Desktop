@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/game_library.dart';
 import '../app_model.dart';
 import '../components.dart';
 import '../strings.dart';
@@ -34,8 +35,9 @@ class RetroPlayView extends StatelessWidget {
                 text: T.text(problem),
                 accent: model.accentChoice.color,
                 action: T.text('retroHostBack'),
-                optionsAction: switch (retroBiosFolderOf(problem)) {
-                  final folder? => T.text(folder),
+                optionsAction: switch (retroBiosNeeded(problem)) {
+                  RetroPlatform.ps3 => T.text('retroHostPs3Firmware'),
+                  final platform? => T.format('emulatorBios', [platform.console]),
                   null => null,
                 },
               )

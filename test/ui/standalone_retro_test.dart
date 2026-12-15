@@ -207,7 +207,7 @@ void main() {
     expect(model.toast, 'Could not open the emulator file picker');
   });
 
-  testWidgets('a console folder groups games only when its emulator is configured', (tester) async {
+  testWidgets('a console folder groups its games, whether its emulator is set up yet or not', (tester) async {
     final fixture = makeFixture(system: HostSystem.windows);
     final model = fixture.model;
     addTearDown(() {
@@ -228,10 +228,6 @@ void main() {
     }
     model.setRetroLibrary(true);
     model.setShowRetroFolders(true);
-    expect(model.homeTiles.map((tile) => tile.folder), everyElement(isNull));
-
-    final program = File(p.join(fixture.temp.path, 'pcsx2.exe'))..createSync();
-    model.preferences.retroEmulators['ps2'] = program.path;
     expect(model.homeTiles.last.folder, RetroPlatform.ps2);
     model.selectHomeTile(model.homeTiles.length - 1);
     expect(model.homePreviewGame, isNull);

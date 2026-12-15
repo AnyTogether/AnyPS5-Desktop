@@ -1,3 +1,4 @@
+import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_graphics.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_protocol.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_resolution.dart';
@@ -24,7 +25,7 @@ void main() {
       expect((ended.errorCode, ended.error), (RetroErrorCode.bios, 'No PS3 firmware is installed.'), reason: scenario);
       final problem = retroHostErrorKey(ended.errorCode, console: RetroConsole.ps3);
       expect(problem, retroHostPs3FirmwareProblem, reason: scenario);
-      expect(retroBiosFolderOf(problem), 'retroHostPs3Firmware', reason: scenario);
+      expect(retroBiosNeeded(problem), RetroPlatform.ps3, reason: scenario);
     }
   });
 

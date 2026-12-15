@@ -5,32 +5,25 @@ on Windows or Linux. In AnyPS5, turn on **Settings → Game Library →
 Emulator games**. The switch is off by default: until it is on, the games
 folders are scanned for PS5 dumps only, no disc file is opened, and
 Settings shows no Emulators section. Once it is on, open **Settings →
-Emulators** and select the emulator executable for each console you want
-to use. Choose the application executable or AppImage directly. Make an
+Emulators**, open PS1, PS2 or PS3, and select that console's emulator
+executable. Choose the application executable or AppImage directly. Make an
 AppImage executable before selecting it. The emulators handle BIOS,
 firmware, graphics, controller setup and saves.
 
-**Show as folders** groups titles for configured emulators after the main
-game row. Select a folder to preview its titles below it. Press Down to
+**Show as folders** groups each console's titles after the main game row,
+whether its emulator is set up yet or not. Select a folder to preview its titles below it. Press Down to
 enter the row and Up to return. Play starts the installed emulator in a
 separate window. Window focus depends on the desktop environment. A title
 whose emulator is not selected yet shows the **Emulator required** badge,
-and its action opens the file picker.
+and its **Set up** button opens that console's page.
 
-Settings → Emulators also offers the AnyPS5 emulator host for PS1, a signed
-download from the host's releases, checked before every game (a debug build can
-run the host `ANYPS5_RETRO_HOST` names instead). Once a host is there,
-**Run PS1 games in the separate host** appears, off by default and turned on by
-the first download. With it on, a PS1 disc plays in the launcher's own window
-through that host instead of DuckStation, and needs no DuckStation. Where the
-host has LRPS2, the PS2 core, beside it, **Run PS2 games in the separate host**
-and **PS2 BIOS folder** do the same for PS2 discs instead of PCSX2. LRPS2 is a
-download of its own, **Download the PS2 emulator**, offered beside the PS1
-emulator's row once the installed host's release has it, and removed again
-with **Remove the PS2 emulator**; without it there are no other PS2 rows, and
-PS2 games stay in PCSX2. PS3 discs have the same, marked experimental, with
-parallel-ps3 instead of RPCS3 and **PS3 firmware** instead of a BIOS folder,
-once a host release ships it. That path is
+The PS1 and PS2 pages also offer an emulator of the launcher's own, a signed
+download checked before every game, which plays the disc in the launcher's
+window and needs no DuckStation or PCSX2. Each console is set up, used and
+removed without the other: download its emulator, then choose your own BIOS
+file. The PS3 page does the same with parallel-ps3
+(experimental) and your own PS3 firmware, once a host release ships it. With both
+kinds there, **Play PS1 games in** picks one. That path is
 described in [The emulator host in the launcher](<AnyPS5 Desktop - Emulator Host UI.md>).
 
 ## Discovery

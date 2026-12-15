@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_protocol.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_state_slots.dart';
 import 'package:anyps5_desktop/ui/app_model.dart';
@@ -83,6 +85,15 @@ void main() {
     }
   }
 
+  /// A file of a BIOS's size where [platform]'s emulator looks, as if the player had added it.
+  void addBios(RetroPlatform platform) {
+    final ps2 = platform == RetroPlatform.ps2;
+    final folder = ps2 ? launcher.model.paths.retroPs2Bios : launcher.model.paths.retroSystem;
+    File(p.join(folder, 'my-bios.bin'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(Uint8List(ps2 ? 4 * 1024 * 1024 : 512 * 1024));
+  }
+
   testWidgets('loading: what the host is loading and how far', (tester) async {
     await playing(
       tester,
@@ -106,7 +117,7 @@ void main() {
     expect(find.byKey(const ValueKey('retro-error')), findsOneWidget);
     expect(find.text('Night Racer stopped'), findsOneWidget);
     expect(find.text(T.text('retroHostBiosDetail')), findsOneWidget);
-    expect(find.text(T.text('retroHostBiosFolder')), findsOneWidget);
+    expect(find.text('PS1 BIOS'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/retro_host_error_bios_en.png'));
   });
 
@@ -269,32 +280,27 @@ void main() {
     await expectLater(shell, matchesGoldenFile('goldens/retro_host_menu_console_en.png'));
   });
 
-  testWidgets('settings: Emulators with the host turned on and its BIOS folder', (tester) async {
-    launcher = Ps1Launcher();
-    final model = launcher.model..setRetroHostPs1(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    await pumpLauncher(tester, model);
-    expect(find.text('Run PS1 games in the separate host'), findsOneWidget);
-    expect(find.text('PS1 BIOS folder'), findsOneWidget);
-    await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_en.png'));
-  });
-
-  testWidgets('settings: Emulators with LRPS2 beside the host, PS2 turned on, and its BIOS folder', (tester) async {
-    launcher = Ps1Launcher(ps2: true);
+  testWidgets('settings: Emulators, each console with its own setup', (tester) async {
+    launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps2: true)))!;
     final model = launcher.model
       ..setRetroHostPs1(true)
       ..setRetroHostPs2(true);
+    addBios(RetroPlatform.ps1);
     model.open(Layer.settings);
     model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    model.panelRow = model.panelCategories()[model.panelCategory].rows.indexWhere(
-      (row) => row.id == 'retro-host-ps2-bios',
-    );
     await pumpLauncher(tester, model);
-    expect(find.text('Run PS2 games in the separate host'), findsOneWidget);
-    expect(find.text('PS2 BIOS folder'), findsOneWidget);
-    await tester.ensureVisible(find.text('PS2 BIOS folder'));
-    await settle(tester);
+    expect(find.text('Ready to play'), findsOneWidget);
+    expect(find.text('Add your PS2 BIOS to finish'), findsOneWidget);
+    expect(find.text('Not set up'), findsOneWidget);
+    await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_en.png'));
+  });
+
+  testWidgets('settings: the PS2 page of a host run by hand, beside PCSX2', (tester) async {
+    launcher = Ps1Launcher(ps2: true);
+    final model = launcher.model..setRetroHostPs2(true);
+    launcher.emulatorPage(RetroPlatform.ps2);
+    await pumpLauncher(tester, model);
+    expect(find.text('Play PS2 games in'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps2_en.png'));
   });
 
@@ -312,91 +318,68 @@ void main() {
     expect(find.byKey(const ValueKey('retro-error')), findsOneWidget);
     expect(find.text('Sky Racer stopped'), findsOneWidget);
     expect(find.text(T.text('retroHostPs2BiosDetail')), findsOneWidget);
-    expect(find.text(T.text('retroHostPs2BiosFolder')), findsOneWidget);
+    expect(find.text('PS2 BIOS'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/retro_host_error_ps2_bios_en.png'));
   });
 
-  testWidgets('settings: Emulators offering the PS1 emulator before one is installed', (tester) async {
+  testWidgets('settings: the PS1 page before anything is set up', (tester) async {
     launcher = Ps1Launcher(hostFound: false, retroHostApi: Uri.parse('http://127.0.0.1:9/api'));
-    final model = launcher.model;
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    await pumpLauncher(tester, model);
+    launcher.emulatorPage(RetroPlatform.ps1);
+    await pumpLauncher(tester, launcher.model);
     expect(find.text(T.text('retroHostDownload')), findsOneWidget);
-    expect(find.text('Run PS1 games in the separate host'), findsNothing);
+    expect(find.text(T.text('emulatorBiosMissing')), findsOneWidget);
+    expect(find.text('Use DuckStation instead'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_download_en.png'));
   });
 
-  testWidgets('settings: Emulators with the downloaded PS1 emulator installed and turned on', (tester) async {
+  testWidgets('settings: the PS1 page, set up', (tester) async {
     launcher = (await tester.runAsync(Ps1Launcher.withRelease))!;
-    final model = launcher.model..setRetroHostPs1(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    await pumpLauncher(tester, model);
+    launcher.model.setRetroHostPs1(true);
+    addBios(RetroPlatform.ps1);
+    launcher.emulatorPage(RetroPlatform.ps1);
+    await pumpLauncher(tester, launcher.model);
     expect(find.text(T.format('retroHostInstalled', ['1.0.0'])), findsOneWidget);
-    expect(find.text('Run PS1 games in the separate host'), findsOneWidget);
+    expect(find.text('Added: my-bios.bin'), findsOneWidget);
+    expect(find.text(T.text('retroHostRemove')), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_release_en.png'));
   });
 
-  testWidgets('settings: Emulators offering the PS2 emulator beside the installed PS1 emulator', (tester) async {
-    launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps2: true, addPs2: false)))!;
-    final model = launcher.model..setRetroHostPs1(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    await pumpLauncher(tester, model);
-    expect(find.text(T.format('retroHostInstalled', ['1.1.0'])), findsOneWidget);
+  testWidgets('settings: the PS2 page with nothing set up, PS1 neither needed nor named', (tester) async {
+    launcher = Ps1Launcher(hostFound: false, retroHostApi: Uri.parse('http://127.0.0.1:9/api'));
+    launcher.emulatorPage(RetroPlatform.ps2);
+    await pumpLauncher(tester, launcher.model);
     expect(find.text(T.text('retroHostPs2Download')), findsOneWidget);
-    expect(find.text('Run PS2 games in the separate host'), findsNothing);
+    expect(find.textContaining('PS1'), findsNothing);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps2_offer_en.png'));
   });
 
-  testWidgets('settings: Emulators with the PS2 emulator added, turned on, and its Remove row', (tester) async {
+  testWidgets('settings: the PS2 page, set up', (tester) async {
     launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps2: true)))!;
-    final model = launcher.model
-      ..setRetroHostPs1(true)
-      ..setRetroHostPs2(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    model.panelRow = model.panelCategories()[model.panelCategory].rows.indexWhere(
-      (row) => row.id == 'retro-host-ps2-remove',
-    );
+    final model = launcher.model..setRetroHostPs2(true);
+    addBios(RetroPlatform.ps2);
+    launcher.emulatorPage(RetroPlatform.ps2);
     await pumpLauncher(tester, model);
     expect(find.text(T.format('retroHostPs2Installed', ['1.1.0'])), findsOneWidget);
     expect(find.text(T.text('retroHostPs2Remove')), findsOneWidget);
-    await tester.ensureVisible(find.text(T.text('retroHostPs2Remove')));
-    await settle(tester);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps2_release_en.png'));
   });
 
-  testWidgets('settings: Emulators offering the PS3 emulator beside the installed PS1 and PS2 ones', (tester) async {
-    launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps2: true, ps3: true, addPs3: false)))!;
-    final model = launcher.model..setRetroHostPs1(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    model.panelRow = model.panelCategories()[model.panelCategory].rows.indexWhere(
-      (row) => row.id == 'retro-host-ps3-download',
-    );
-    await pumpLauncher(tester, model);
+  testWidgets('settings: the PS3 page with nothing set up, no other console named', (tester) async {
+    launcher = Ps1Launcher(hostFound: false, retroHostApi: Uri.parse('http://127.0.0.1:9/api'));
+    launcher.emulatorPage(RetroPlatform.ps3);
+    await pumpLauncher(tester, launcher.model);
     expect(find.text(T.text('retroHostPs3Download')), findsOneWidget);
-    expect(find.text(T.text('retroHostPs3')), findsNothing);
-    await tester.ensureVisible(find.text(T.text('retroHostPs3Download')));
-    await settle(tester);
+    expect(find.textContaining(RegExp('PS[12]')), findsNothing);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps3_offer_en.png'));
   });
 
-  testWidgets('settings: Emulators with the PS3 emulator added, turned on, and its firmware row', (tester) async {
+  testWidgets('settings: the PS3 page with its emulator, and the firmware still to add', (tester) async {
     launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps3: true)))!;
-    final model = launcher.model..setRetroHostPs3(true);
-    model.open(Layer.settings);
-    model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
-    model.panelRow = model.panelCategories()[model.panelCategory].rows.indexWhere(
-      (row) => row.id == 'retro-host-ps3-firmware',
-    );
-    await pumpLauncher(tester, model);
-    expect(find.text(T.text('retroHostPs3')), findsOneWidget);
+    launcher.model.setRetroHostPs3(true);
+    launcher.emulatorPage(RetroPlatform.ps3);
+    await pumpLauncher(tester, launcher.model);
     expect(find.text(T.text('retroHostPs3FirmwareDetail')), findsOneWidget);
-    await tester.ensureVisible(find.text(T.text('retroHostPs3Remove')));
-    await settle(tester);
+    expect(find.text(T.text('retroHostPs3Remove')), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps3_release_en.png'));
   });
 

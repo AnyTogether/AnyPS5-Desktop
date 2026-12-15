@@ -35,7 +35,7 @@ void main() {
   /// A launcher with parallel-ps3 beside its host, whose file picker is [pick].
   Ps1Launcher withPicker() => Ps1Launcher(ps3: true, pickFile: (label, extensions) => pick(label, extensions));
 
-  PanelRow? row(String id) => launcher.emulatorSettings().rows.where((row) => row.id == id).firstOrNull;
+  PanelRow? row(String id) => launcher.emulatorPage(RetroPlatform.ps3).where((row) => row.id == id).firstOrNull;
 
   Future<void> startPs3(RetroStatus status) async {
     final playing = launcher.model.play(launcher.ps3Game);
@@ -56,21 +56,21 @@ void main() {
     launcher = Ps1Launcher(ps2: true);
     final model = launcher.model..setRetroHostPs3(true);
     expect(model.retroHostInstall!.ps3Core, isNull);
-    expect(launcher.emulatorSettings().rows.where((row) => row.id.startsWith('retro-host-ps3')), isEmpty);
+    expect(launcher.emulatorPage(RetroPlatform.ps3).map((row) => row.id), ['retro-ps3']);
     expect(model.playsInHost(RetroPlatform.ps3), isFalse);
   });
 
-  test('with parallel-ps3 beside the host: off until turned on, marked experimental, then the firmware', () {
+  test('with parallel-ps3 beside the host: off until turned on, then its firmware is asked for', () {
     launcher = Ps1Launcher(ps3: true);
     final model = launcher.model;
     expect(model.playsInHost(RetroPlatform.ps3), isFalse);
-    expect(row('retro-host-ps3')!.title, contains('experimental'));
-    expect(row('retro-host-ps3-firmware'), isNull);
-    model.setRetroHostPs3(true);
+    expect((row('emulator-choice')!.kind as ChoiceRow).selected, 1);
+    (row('emulator-choice')!.kind as ChoiceRow).set(0);
     expect(model.playsInHost(RetroPlatform.ps3), isTrue);
     expect(model.playsInHost(RetroPlatform.ps1), isFalse, reason: 'each console has its own setting');
     expect(Preferences.fromJson(model.preferences.toJson()).retroHostPs3, isTrue);
     expect(row('retro-host-ps3-firmware')!.detail, T.text('retroHostPs3FirmwareDetail'));
+    expect(model.emulatorStatus(RetroPlatform.ps3), T.text('emulatorNeedsFirmware'));
   });
 
   test('the firmware row copies the file the player chooses, and refuses another file', () async {
@@ -97,6 +97,7 @@ void main() {
     expect(model.toast, T.text('retroHostPs3FirmwareReady'));
     expect(firmwareFile(model).readAsBytesSync(), ps3UpdateStandIn());
     expect(row('retro-host-ps3-firmware')!.detail, T.text('retroHostPs3FirmwareAddedDetail'));
+    expect(model.emulatorStatus(RetroPlatform.ps3), T.text('emulatorReady'));
   });
 
   test('no PS3 game starts while the firmware is being copied', () async {
@@ -220,8 +221,6 @@ void main() {
         launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api);
         final model = launcher.model;
         await model.retroHostDownload.download();
-        final ids = launcher.emulatorSettings().rows.map((row) => row.id).toList();
-        expect(ids, containsAllInOrder(['retro-host-download', 'retro-host-ps2-download', 'retro-host-ps3-download']));
         expect(row('retro-host-ps3-download')!.title, contains('experimental'));
         expect(github.downloads.where((path) => path.contains('-ps3')), isEmpty, reason: 'never unasked');
 
@@ -245,10 +244,23 @@ void main() {
           ..writeAsBytesSync(ps3UpdateStandIn());
         github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.4.0', ps2: true));
         await model.retroHostDownload.download();
-        expect(model.toast, T.format('retroHostPs3Dropped', ['1.4.0']));
+        expect(model.toast, T.text('retroHostPs3Dropped'));
         expect(model.retroHostDownload.installedCores, {RetroHostCorePackage.lrps2});
         expect(firmwareFile(model).existsSync(), isTrue);
-        expect(row('retro-host-ps3-download'), isNull);
+        expect(row('retro-host-ps3-remove'), isNull);
+      });
+
+      test('set up alone, with nothing of PS1 or PS2 turned on, and nothing left once removed', () async {
+        github.releases.add(retroHostFixtureRelease(ps3: true));
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api);
+        final model = launcher.model;
+        await model.retroHostDownload.ps3.add();
+        expect(model.toast, T.format('retroHostPs3Ready', ['1.3.0']));
+        final preferences = model.preferences;
+        expect((preferences.retroHostPs1, preferences.retroHostPs2, preferences.retroHostPs3), (false, false, true));
+        expect(model.playsInHost(RetroPlatform.ps3), isTrue);
+        await model.retroHostDownload.ps3.remove();
+        expect(model.retroHostDownload.store.folder.existsSync(), isFalse);
       });
 
       test('removed again, with LRPS2 and the firmware left alone', () async {

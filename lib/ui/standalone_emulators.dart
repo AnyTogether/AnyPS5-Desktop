@@ -48,27 +48,6 @@ extension StandaloneEmulators on AppModel {
     kind: ToggleRow(preferences.retroLibrary, setRetroLibrary),
   );
 
-  /// Settings › Emulators, shown while Emulator games is on.
-  PanelCategory _standaloneEmulatorSettings() => PanelCategory(
-    id: 'emulators',
-    title: T.text('retroEmulators'),
-    rows: [
-      for (final platform in RetroPlatform.values)
-        PanelRow(
-          id: 'retro-${platform.name}',
-          title: platform.emulator,
-          detail: standaloneEmulator(platform) ?? T.text('retroChooseExecutable'),
-          kind: ActionRow(() => unawaited(chooseStandaloneEmulator(platform))),
-        ),
-      ..._retroHostSettingsRows(),
-      PanelRow(
-        id: 'retro-show-folders',
-        title: T.text('retroShowFolders'),
-        kind: ToggleRow(preferences.showRetroFolders, setShowRetroFolders),
-      ),
-    ],
-  );
-
   /// Starts [game]'s disc in its emulator. Given up while the emulator starts ([cancelStart]),
   /// the start lets the slot go at once, and an emulator that starts after all is stopped.
   Future<void> _playStandalone(Game game, RetroDisc disc) async {
@@ -84,7 +63,7 @@ extension StandaloneEmulators on AppModel {
 
     final program = standaloneEmulator(disc.platform);
     if (program == null) {
-      await chooseStandaloneEmulator(disc.platform);
+      openEmulator(disc.platform);
       return;
     }
     final ps3 = disc.platform == RetroPlatform.ps3;

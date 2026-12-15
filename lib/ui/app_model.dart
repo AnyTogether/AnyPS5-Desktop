@@ -120,9 +120,11 @@ import 'fonts_model.dart';
 import 'media_model.dart';
 import 'retro_host/ps3_firmware_model.dart';
 import 'retro_host/retro_auto_controller.dart';
+import 'retro_host/retro_bios_model.dart';
 import 'retro_host/retro_game_menu.dart';
 import 'retro_host/retro_graphics_words.dart';
 import 'retro_host/retro_host_controls.dart';
+import 'retro_host/retro_host_core_download_model.dart';
 import 'retro_host/retro_host_download_model.dart';
 import 'retro_host/retro_host_game.dart';
 import 'retro_host/retro_host_keeper.dart';
@@ -146,6 +148,7 @@ import 'update_model.dart';
 import 'trophy_card.dart';
 
 part 'profiles_model.dart';
+part 'emulator_pages.dart';
 part 'retro_home_folders.dart';
 part 'retro_host_play.dart';
 part 'standalone_emulators.dart';
@@ -333,12 +336,14 @@ class Preferences {
   /// Settings › Emulators › Show as folders: a console's games in one tile on the home screen.
   bool showRetroFolders = false;
 
-  /// Settings › Emulators › Run PS1 games in the separate host: a PS1 disc plays in the
+  /// Settings › Emulators › PS1 › Play PS1 games in › This window, on once its emulator is set
+  /// up: a PS1 disc plays in the
   /// launcher's window through the emulator host (retro_host_play.dart) instead of DuckStation.
   /// Off until turned on; it acts only where a host is found ([RetroHostInstall.locate]).
   bool retroHostPs1 = false;
 
-  /// Settings › Emulators › Run PS2 games in the separate host: a PS2 disc plays in the launcher's
+  /// Settings › Emulators › PS2 › Play PS2 games in › This window, on once its emulator is set
+  /// up: a PS2 disc plays in the launcher's
   /// window through the emulator host instead of PCSX2. Off until turned on; it acts only where the
   /// host has LRPS2 beside it ([RetroHostInstall.ps2Core]).
   bool retroHostPs2 = false;
@@ -1033,6 +1038,10 @@ enum Layer {
   /// Settings › Appearance › Themes: the built-in looks, the custom themes, the Studio and
   /// Install from a File (themes_model.dart).
   themes,
+
+  /// Settings › Emulators › PS1, PS2 or PS3: one console's emulator, from setup to removal
+  /// (emulator_pages.dart).
+  emulator,
 
   /// The Theme Studio: the theme in use changed live, the launcher behind it showing each change.
   themeStudio,
@@ -2640,6 +2649,10 @@ class AppModel extends ChangeNotifier {
   List<Game> games = [];
   int selected = 0;
   RetroPlatform? _homeRetroFolder;
+
+  /// The console [Layer.emulator] shows, and where Back goes from there.
+  RetroPlatform emulatorPage = RetroPlatform.ps1;
+  PanelSpot? _emulatorReturn;
   int libraryIndex = 0;
   HomeFocus focus = HomeFocus.tiles;
   Layer? overlay;
@@ -3727,7 +3740,7 @@ class AppModel extends ChangeNotifier {
   void primaryAction(Game game) {
     switch (stateOf(game)) {
       case NeedsEmulator():
-        unawaited(chooseStandaloneEmulator(game.retro!.platform));
+        openEmulator(game.retro!.platform);
       case Installed() when game.retro != null:
         unawaited(play(game));
       case Installed(:final outdated):
@@ -5378,6 +5391,13 @@ class AppModel extends ChangeNotifier {
         }
         _panelCommand(command);
         return;
+      case Layer.emulator:
+        if (command == Command.back || command == Command.options) {
+          returnTo(_emulatorReturn);
+          return;
+        }
+        _panelCommand(command);
+        return;
       case Layer.messages:
         together.messagesCommand(command);
         return;
@@ -5899,6 +5919,10 @@ class AppModel extends ChangeNotifier {
   /// that needs it.
   late final Ps3FirmwareModel ps3Firmware = Ps3FirmwareModel(this);
 
+  /// The player's own BIOS files, the PS1 and the PS2 pages' second step.
+  late final ps1Bios = RetroBiosModel(this, RetroPlatform.ps1, paths.retroSystem);
+  late final ps2Bios = RetroBiosModel(this, RetroPlatform.ps2, paths.retroPs2Bios);
+
   /// ffmpeg for the replay buffer and everything else that records or decodes.
   String? get replayFfmpeg => ffmpegTool.path;
 
@@ -6258,6 +6282,8 @@ class AppModel extends ChangeNotifier {
         return [PanelCategory(id: 'game', title: game.name, rows: _gameRows(game))];
       case Layer.controls when game != null:
         return [PanelCategory(id: 'controls', title: game.name, rows: _controlRows(game))];
+      case Layer.emulator:
+        return [PanelCategory(id: 'emulator', title: T.text('retroEmulators'), rows: _emulatorRows(emulatorPage))];
       case Layer.advanced when game != null:
         return [PanelCategory(id: 'advanced', title: game.name, rows: _advancedRows(game))];
       case Layer.confirmUninstall when game != null:
@@ -7147,7 +7173,7 @@ class AppModel extends ChangeNotifier {
       PanelCategory(id: 'shortcuts', title: T.text('shortcuts'), rows: _shortcutRows()),
       // Fonts are rarely changed: near the end, before About.
       PanelCategory(id: 'fonts', title: T.text('fonts'), rows: fonts.settingsRows()),
-      if (preferences.retroLibrary) _standaloneEmulatorSettings(),
+      if (preferences.retroLibrary) _emulatorSettings(),
       PanelCategory(
         id: 'about',
         title: T.text('about'),
@@ -7777,9 +7803,9 @@ class AppModel extends ChangeNotifier {
       return [
         PanelRow(
           id: 'retro-emulator',
-          title: disc.platform.emulator,
-          detail: standaloneEmulator(disc.platform),
-          kind: ActionRow(() => unawaited(chooseStandaloneEmulator(disc.platform))),
+          title: T.text('retroEmulators'),
+          detail: emulatorStatus(disc.platform),
+          kind: ActionRow(() => openEmulator(disc.platform)),
         ),
         // In the emulator host the keyboard plays too, with the keys of the game's Controls.
         if (playsInHost(disc.platform))

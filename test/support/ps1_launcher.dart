@@ -43,8 +43,8 @@ class Ps1Launcher {
     fixture = makeFixture(
       withToolkit: false,
       environment: {if (hostFound && !release) RetroHostInstall.variable: host},
-      retroHostApi: retroHostApi,
       pickFile: pickFile,
+      retroHostApi: retroHostApi,
       retroHostKeys: release || retroHostApi != null ? retroHostFixtureKeys() : null,
     );
     folders.add(temp);
@@ -194,10 +194,12 @@ class Ps1Launcher {
     await pumpEventQueue();
   }
 
-  /// Settings › Emulators, opened.
-  PanelCategory emulatorSettings() {
-    model.open(Layer.settings);
-    return model.panelCategories().singleWhere((category) => category.id == 'emulators');
+  /// [platform]'s page in Settings › Emulators, opened, and its rows.
+  List<PanelRow> emulatorPage(RetroPlatform platform) {
+    model
+      ..open(Layer.settings)
+      ..openEmulator(platform);
+    return model.panelCategories().single.rows;
   }
 
   PanelRow row(String id) => model.panelCategories().single.rows.singleWhere((row) => row.id == id);
