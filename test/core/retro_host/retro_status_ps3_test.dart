@@ -42,10 +42,7 @@ void main() {
     final keys = recording.lastStatus('ps3-no-firmware').options.keys.toList();
     expect(keys, hasLength(greaterThan(70)));
     expect(keys, everyElement(startsWith('rpcs3_')));
-    final shown = {
-      for (final key in keys)
-        if (retroOptionSection(key) case final section?) key: section,
-    };
+    final shown = {for (final key in keys) key: ?retroOptionSection(key)};
     expect(shown, {
       'rpcs3_language': RetroOptionSection.console,
       'rpcs3_license_area': RetroOptionSection.console,

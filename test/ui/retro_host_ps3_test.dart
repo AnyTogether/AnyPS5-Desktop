@@ -119,7 +119,7 @@ void main() {
     expect(launcher.opened, isEmpty);
   });
 
-  test("a PS3 disc starts on parallel-ps3 with console ps3, its own options and no save states", () async {
+  test('a PS3 disc starts on parallel-ps3 with console ps3, its own options and no save states', () async {
     launcher = Ps1Launcher(ps3: true);
     final model = launcher.model..setRetroHostPs3(true);
     model.preferences.retroHostOptions.addAll({
