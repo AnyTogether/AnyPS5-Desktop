@@ -153,22 +153,22 @@ String? retroHostProblem(RetroHostGame host, {bool ps2 = false}) {
   return retroHostErrorKey(status.errorCode, ps2: ps2) ?? (host.failure == null ? null : 'retroHostOtherDetail');
 }
 
-/// The problem of a PS1 game that found no BIOS it can use: its error screen offers the BIOS folder.
+/// The problem of a PS1 game that found no BIOS it can use: its error screen asks for the
+/// file.
 const retroHostBiosProblem = 'retroHostBiosDetail';
 
-/// The problem of a PS2 game that found no BIOS it can use: its error screen offers the PS2 BIOS
-/// folder, where LRPS2 looks.
+/// The problem of a PS2 game that found no BIOS it can use: its error screen asks for the file.
 const retroHostPs2BiosProblem = 'retroHostPs2BiosDetail';
 
 /// The problem of a PS2 game whose host cannot play PS2 games: it does not list `ps2`, or its
 /// signed release ships no LRPS2.
 const retroHostNoPs2Problem = 'retroHostNoPs2Detail';
 
-/// The words of the BIOS folder a [problem] sends the player to, on its error screen's options
-/// key: the PS1 or the PS2 BIOS folder for a missing BIOS; null for any other problem.
-String? retroBiosFolderOf(String? problem) => switch (problem) {
-  retroHostBiosProblem => 'retroHostBiosFolder',
-  retroHostPs2BiosProblem => 'retroHostPs2BiosFolder',
+/// The console whose BIOS a [problem] asks the player for, on its error screen's options key; null
+/// for any other problem.
+RetroPlatform? retroBiosNeeded(String? problem) => switch (problem) {
+  retroHostBiosProblem => RetroPlatform.ps1,
+  retroHostPs2BiosProblem => RetroPlatform.ps2,
   _ => null,
 };
 
@@ -180,7 +180,7 @@ String retroLoadingText(RetroStatus? status) =>
 /// The words for a status's `errorCode` (protocol.md "status", its `errorCode` table, and "Host
 /// failure"): null for `""`, a game stopped without an error. A code this launcher does not know
 /// is "a game that ended with an error" (protocol.md "Compatibility"). A [ps2] game's `bios` (LRPS2
-/// found no BIOS in `pcsx2/bios`) sends the player to the PS2 BIOS folder.
+/// found no BIOS in `pcsx2/bios`) asks the player for a PS2 BIOS.
 String? retroHostErrorKey(String errorCode, {bool ps2 = false}) => switch (errorCode) {
   RetroErrorCode.none => null,
   RetroErrorCode.bios => ps2 ? retroHostPs2BiosProblem : retroHostBiosProblem,
@@ -229,7 +229,7 @@ const retroMenuSections = {
   RetroOptionSection.advanced: ('retroMenuAdvanced', 'retroMenuAdvancedDetail'),
 };
 
-/// Settings › Emulators › Run PS1 (or PS2) games in the separate host: those discs played in the
+/// The launcher's own PS1 and PS2 emulators, once set up (emulator_pages.dart): discs played in the
 /// launcher's window through the emulator host, with the launcher's controllers and keyboard, and
 /// the game's menu on PS.
 extension RetroHostPlaying on AppModel {
@@ -290,80 +290,6 @@ extension RetroHostPlaying on AppModel {
     rescan();
   }
 
-  /// Settings › Emulators' rows for the host: its download and, beside it, the PS2 emulator's
-  /// download where the installed host's release has one, or the notice that this build runs an
-  /// unchecked host; and where a host is found, the setting and the BIOS folder; then the same two
-  /// for PS2 where that host has LRPS2 beside it, with the row that removes the PS2 emulator.
-  List<PanelRow> _retroHostSettingsRows() {
-    final unchecked = retroHostUnchecked != null;
-    final download = [
-      ...retroHostDownload.rows(uncheckedHost: unchecked),
-      ...retroHostDownload.ps2.rows(uncheckedHost: unchecked),
-    ];
-    final install = retroHostInstall;
-    if (install == null) return download;
-    return [
-      ...download,
-      if (unchecked)
-        PanelRow(
-          id: 'retro-host-unchecked',
-          title: T.text('retroHostUnchecked'),
-          kind: InfoRow(T.text('retroHostUncheckedDetail')),
-        ),
-      PanelRow(
-        id: 'retro-host-ps1',
-        title: T.text('retroHostPs1'),
-        detail: T.text('retroHostPs1Detail'),
-        kind: ToggleRow(preferences.retroHostPs1, setRetroHostPs1),
-      ),
-      if (preferences.retroHostPs1)
-        PanelRow(
-          id: 'retro-host-bios',
-          title: T.text('retroHostBiosFolder'),
-          detail: T.text('retroHostBiosFolderDetail'),
-          kind: ActionRow(openRetroBiosFolder),
-        ),
-      ..._retroHostPs2SettingsRows(install, unchecked: unchecked),
-    ];
-  }
-
-  /// The PS2 rows of Settings › Emulators under the PS1 ones: where [install] has LRPS2 beside it,
-  /// the setting and, once it is on, the folder LRPS2 looks for the PS2 BIOS in, then the row that
-  /// removes the PS2 emulator; where it has none (the PS2 emulator not added, or a host release
-  /// that does not ship it), no rows, so its Settings stay as they are for PS1.
-  List<PanelRow> _retroHostPs2SettingsRows(RetroHostInstall install, {required bool unchecked}) {
-    if (install.ps2Core == null) return const [];
-    return [
-      PanelRow(
-        id: 'retro-host-ps2',
-        title: T.text('retroHostPs2'),
-        detail: T.text('retroHostPs2Detail'),
-        kind: ToggleRow(preferences.retroHostPs2, setRetroHostPs2),
-      ),
-      if (preferences.retroHostPs2)
-        PanelRow(
-          id: 'retro-host-ps2-bios',
-          title: T.text('retroHostPs2BiosFolder'),
-          detail: T.text('retroHostPs2BiosFolderDetail'),
-          kind: ActionRow(() => openRetroBiosFolder(ps2: true)),
-        ),
-      ...retroHostDownload.ps2.removeRows(uncheckedHost: unchecked),
-    ];
-  }
-
-  /// The folder the host looks for the PS1 BIOS in, or with [ps2] the one LRPS2 looks for the PS2
-  /// BIOS in, made if it is not there yet, opened in the system's file manager.
-  void openRetroBiosFolder({bool ps2 = false}) {
-    final folder = ps2 ? paths.retroPs2Bios : paths.retroSystem;
-    try {
-      Directory(folder).createSync(recursive: true);
-    } on FileSystemException catch (error) {
-      _padLog?.call('emulator host: no BIOS folder: $error');
-      return;
-    }
-    services.openFolder?.call(folder);
-  }
-
   /// Starts [game]'s PS1 or PS2 disc in a new emulator host and shows it in the launcher's window.
   Future<void> _playInHost(Game game, RetroDisc disc) async {
     if (starting != null || running != null || retroPlay != null) return;
@@ -406,7 +332,7 @@ extension RetroHostPlaying on AppModel {
     final volume = preferences.retroHostVolume / 100;
     final muted = preferences.retroHostMuted;
     final recheck = install.checked && retroHostKeeper.keeps(program: install.host);
-    if (recheck && !await _recheckKeptRetroHost(install)) return;
+    if (recheck && !await _recheckKeptRetroHost(install, ps2: ps2)) return;
     final kept = retroHostKeeper.take(program: install.host);
     final RetroHostSession session;
     if (kept != null) {
@@ -416,7 +342,7 @@ extension RetroHostPlaying on AppModel {
       RetroHostChecked? checked;
       if (install.checked) {
         try {
-          checked = await _checkRetroHost(install);
+          checked = await _checkRetroHost(install, ps2: ps2);
         } on RetroHostReleaseFailure {
           return;
         }
@@ -548,7 +474,7 @@ extension RetroHostPlaying on AppModel {
   /// host"), whose files then stay held until that host has exited; null for the debug host. A
   /// host that fails them is not started: the player is told to download it again, and its row in
   /// Settings › Emulators offers it again.
-  Future<RetroHostChecked?> _checkRetroHost(RetroHostInstall install) async {
+  Future<RetroHostChecked?> _checkRetroHost(RetroHostInstall install, {required bool ps2}) async {
     if (!install.checked) return null;
     try {
       return await retroHostDownload.store.check();
@@ -556,7 +482,7 @@ extension RetroHostPlaying on AppModel {
       final file = failure.file == null ? '' : ' (${failure.file} failed)';
       _padLog?.call('emulator host: ${install.host} failed its check$file: ${failure.message}');
       retroHostDownload.failedCheck(failure.message);
-      if (!_disposed) show(T.text('retroHostCheckFailed'));
+      if (!_disposed) show(T.text(ps2 ? 'retroHostPs2CheckFailed' : 'retroHostCheckFailed'));
       rethrow;
     }
   }
@@ -567,9 +493,9 @@ extension RetroHostPlaying on AppModel {
   /// The start holds the installed host ([RetroHostDownloadModel.holdForStart]) and the host stays
   /// in [retroHostKeeper] meanwhile; it is taken only once the check passed. One that fails is shut
   /// down through the keeper, which a download waits for. False when no game may start.
-  Future<bool> _recheckKeptRetroHost(RetroHostInstall install) async {
+  Future<bool> _recheckKeptRetroHost(RetroHostInstall install, {required bool ps2}) async {
     try {
-      (await _checkRetroHost(install))?.release();
+      (await _checkRetroHost(install, ps2: ps2))?.release();
     } on RetroHostReleaseFailure {
       unawaited(retroHostKeeper.shutdown());
       return false;
@@ -725,9 +651,9 @@ extension RetroHostPlaying on AppModel {
       if (command == Command.select || command == Command.back || command == Command.home) {
         sounds.play(Cue.back);
         unawaited(closeRetroGame());
-      } else if (command == Command.options && retroBiosFolderOf(problem) != null) {
+      } else if (command == Command.options && retroBiosNeeded(problem) != null) {
         sounds.play(Cue.select);
-        openRetroBiosFolder(ps2: problem == retroHostPs2BiosProblem);
+        unawaited(biosModel(retroBiosNeeded(problem)!)!.choose());
       }
       return true;
     }

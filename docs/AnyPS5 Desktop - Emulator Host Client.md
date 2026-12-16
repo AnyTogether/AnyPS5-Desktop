@@ -356,8 +356,9 @@ How the launcher does it:
   `RetroHostRelease.offeredCores`). The names are built from the signed host
   version and the system, so a package of another release is never taken.
   A release that lists only one of a package's zip and `.files` is refused.
-  Settings › Emulators offers the PS2 emulator only while the installed host's
-  `SHA256SUMS` lists both for this system: never for a host 1.0.0.
+  The package alone is added only while the installed host's `SHA256SUMS` lists
+  both for this system, so never to a host 1.0.0: there, and with no host, the
+  newest release's host and package are put in place together.
 - **Adding one** (`RetroHostStore.fetchCore`, `putCoreInPlace`,
   `RetroHostRelease.addCore`). The release to fetch from is the one whose tag
   is the installed host's `.release-tag`; any other release, or none on
@@ -414,8 +415,7 @@ What the launcher does with them:
   `checkBeforeStart` decides it, so a stray `pcsx2_libretro` file in the host
   folder is neither offered nor checked; `RetroHostInstall.locate` names it
   when it is beside an unchecked host. Without the LRPS2 package PS2 is not
-  available: Settings › Emulators shows no PS2 rows but the PS2 emulator's
-  download, where the release has it ("Core packages" above).
+  available, and the PS2 page offers to set it up ("Core packages" above).
 - **Checked like SwanStation.** `checkBeforeStart` checks LRPS2 against the
   LRPS2 package's `.files` whenever that package is installed, for a PS1 game
   too: one host plays the next game on the cores it was checked with, PS1 or
