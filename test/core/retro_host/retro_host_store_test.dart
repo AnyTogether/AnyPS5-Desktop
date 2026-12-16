@@ -155,6 +155,7 @@ void main() {
       executable: 'anyps5-retro-host',
       core: 'swanstation_libretro.so',
       ps2Core: 'pcsx2_libretro.so',
+      ps3Core: 'parallel_ps3_libretro.so',
     );
     final error = await failure(store(on: other).fetch(await newest()));
     expect(error.kind, ToolkitFailureKind.notAvailable);

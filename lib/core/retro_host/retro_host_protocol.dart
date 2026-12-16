@@ -70,6 +70,11 @@ const retroCapabilityPs1 = 'ps1';
 /// (protocol.md "Capabilities", anyps5-retro-host docs/ps2.md).
 const retroCapabilityPs2 = 'ps2';
 
+/// The capability that plays PS3 games on parallel-ps3: `start.console` and `status.console`
+/// `"ps3"` (protocol.md "Capabilities", anyps5-retro-host docs/ps3.md). A host that lists it also
+/// lists [retroCapabilityPs2].
+const retroCapabilityPs3 = 'ps3';
+
 /// The capability that says the host limits a PS2 game's internal resolution
 /// (`pcsx2_upscale_multiplier`) to what it can pass on, as it limits PS1's (protocol.md
 /// "Capabilities" and "status"). A launcher offers and sends a PS2 internal resolution only to a
@@ -139,12 +144,13 @@ class RetroGpu {
   );
 }
 
-/// The consoles `start.console` names and `status.console` gives (capability [retroCapabilityPs2]).
+/// The consoles `start.console` names and `status.console` gives (capability [retroCapabilityPs2],
+/// and [retroCapabilityPs3] for [ps3]).
 abstract final class RetroConsole {
   static const ps1 = 'ps1';
   static const ps2 = 'ps2';
 
-  static const all = {ps1, ps2};
+  static const ps3 = 'ps3';
 }
 
 /// The `errorCode` values a `status` can carry, and the two the client reports itself after a host
@@ -392,11 +398,11 @@ class RetroStatus {
   /// Reads a `status` result, throwing [RetroProtocolError] for a field out of what protocol.md
   /// allows. Unknown fields are ignored. A host's `errorCode` of `hostExited` or `hostHung`, which
   /// only the client may report, is read as `other` (protocol.md "status"). A host that lists
-  /// [retroCapabilityPs2] ([ps2]) sends `console` in every status, `"ps1"` or `"ps2"`; any other
-  /// host's `console` is ignored. A host that lists [retroCapabilityGamePerformance]
+  /// [retroCapabilityPs2] ([ps2]) sends `console` in every status, `"ps1"` or `"ps2"`, or
+  /// `"ps3"` when it lists [retroCapabilityPs3] ([ps3]); any other host's `console` is ignored. A host that lists [retroCapabilityGamePerformance]
   /// ([performance]) sends `performance` and `gpu`, each an object or null; any other host's are
   /// ignored.
-  static RetroStatus parse(Map<String, Object?> map, {bool ps2 = false, bool performance = false}) {
+  static RetroStatus parse(Map<String, Object?> map, {bool ps2 = false, bool ps3 = false, bool performance = false}) {
     final f = RetroFields(map, 'status');
     final options = <String, RetroOption>{};
     final optionFields = f.object('options');
@@ -458,7 +464,7 @@ class RetroStatus {
       options: options,
       cardUnreadable: f.has('cardUnreadable') && f.boolean('cardUnreadable'),
       discs: discs,
-      console: ps2 ? _console(f) : null,
+      console: ps2 ? _console(f, ps3: ps3) : null,
       performance: performance ? _nullable(f, 'performance', RetroPerformance.parse) : null,
       gpu: performance ? _nullable(f, 'gpu', RetroGpu.parse) : null,
     );
@@ -469,9 +475,10 @@ class RetroStatus {
     return f.map[key] == null ? null : parse(f.object(key));
   }
 
-  static String _console(RetroFields f) {
+  static String _console(RetroFields f, {required bool ps3}) {
     final console = f.string('console');
-    if (!RetroConsole.all.contains(console)) throw RetroProtocolError('status.console $console is unknown.');
+    final known = {RetroConsole.ps1, RetroConsole.ps2, if (ps3) RetroConsole.ps3};
+    if (!known.contains(console)) throw RetroProtocolError('status.console $console is unknown.');
     return console;
   }
 }

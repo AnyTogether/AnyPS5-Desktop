@@ -1,3 +1,4 @@
+import 'package:anyps5_desktop/core/retro_host/retro_host_protocol.dart';
 import 'package:anyps5_desktop/ui/retro_host/retro_option_sections.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,11 +90,15 @@ void main() {
     expect(retroOptionSection('other_core_option'), RetroOptionSection.advanced);
     for (final key in ['pcsx2_vr_mode', 'pcsx2_vr_depth', 'pcsx2_vr_other']) {
       expect(retroOptionSection(key), isNull, reason: '$key: AnyPS5 has no VR');
-      expect(retroOptionSent(key, ps2: true), isFalse, reason: key);
+      expect(retroOptionSent(key, console: RetroConsole.ps2), isFalse, reason: key);
     }
     for (final key in ['pcsx2_vu0_softfloat', 'pcsx2_enable_hw_hacks', 'pcsx2_pgs_ssaa', 'pcsx2_pgs_other']) {
       expect(retroOptionSection(key), isNull, reason: key);
-      expect(retroOptionSent(key, ps2: true), isFalse, reason: '$key is not sent though an older launcher kept it');
+      expect(
+        retroOptionSent(key, console: RetroConsole.ps2),
+        isFalse,
+        reason: '$key is not sent though an older launcher kept it',
+      );
     }
     expect(retroOptionSection('pcsx2_bios'), RetroOptionSection.advanced);
     expect(retroOptionSection('pcsx2_new_option'), RetroOptionSection.advanced);
@@ -102,7 +107,11 @@ void main() {
     expect(retroOptionSent('swanstation_Console_Region'), isTrue);
     expect(retroOptionSent('swanstation_Console_Enable8MBRAM'), isFalse);
     expect(retroOptionSent('swanstation_GPU_ResolutionScale'), isTrue, reason: 'the menu offers the resolution');
-    expect(retroOptionSent('swanstation_GPU_ResolutionScale', ps2: true), isFalse, reason: 'no PS2 option');
+    expect(
+      retroOptionSent('swanstation_GPU_ResolutionScale', console: RetroConsole.ps2),
+      isFalse,
+      reason: 'no PS2 option',
+    );
     for (final key in [
       'swanstation_GPU_TextureFilter',
       'swanstation_GPU_PGXPEnable',
@@ -111,11 +120,11 @@ void main() {
     ]) {
       expect(retroOptionSection(key), RetroOptionSection.graphics, reason: key);
       expect(retroOptionSent(key), isTrue, reason: '$key: a Graphics row sets it');
-      expect(retroOptionSent(key, ps2: true), isFalse, reason: key);
+      expect(retroOptionSent(key, console: RetroConsole.ps2), isFalse, reason: key);
     }
     for (final key in ['pcsx2_anisotropic_filtering', 'pcsx2_widescreen_hint']) {
       expect(retroOptionSection(key), RetroOptionSection.graphics, reason: key);
-      expect(retroOptionSent(key, ps2: true), isTrue, reason: '$key: a Graphics row sets it');
+      expect(retroOptionSent(key, console: RetroConsole.ps2), isTrue, reason: '$key: a Graphics row sets it');
     }
     for (final key in ['swanstation_GPU_TrueColor', 'swanstation_GPU_ChromaSmoothing24Bit']) {
       expect(retroOptionSection(key), RetroOptionSection.graphics, reason: key);
@@ -124,12 +133,15 @@ void main() {
   });
 
   test('a start sends the kept values the menu shows over the Graphics defaults', () {
-    expect(retroStartOptions({}, ps2: false), {
+    expect(retroStartOptions({}, console: RetroConsole.ps1), {
       'swanstation_GPU_PGXPEnable': 'true',
       'swanstation_GPU_TrueColor': 'true',
     }, reason: "fix wobbly 3D and true colour on; the console's own textures; no widescreen");
     expect(
-      retroStartOptions({'swanstation_GPU_ResolutionScale': '3', 'swanstation_CDROM_ReadSpeedup': '2'}, ps2: false),
+      retroStartOptions({
+        'swanstation_GPU_ResolutionScale': '3',
+        'swanstation_CDROM_ReadSpeedup': '2',
+      }, console: RetroConsole.ps1),
       {
         'swanstation_GPU_PGXPEnable': 'true',
         'swanstation_GPU_TrueColor': 'true',
@@ -145,7 +157,7 @@ void main() {
         'swanstation_GPU_TrueColor': 'false',
         'swanstation_GPU_MSAA': '4',
         'pcsx2_anisotropic_filtering': 'disabled',
-      }, ps2: false),
+      }, console: RetroConsole.ps1),
       {
         'swanstation_GPU_TrueColor': 'true',
         'swanstation_GPU_TextureFilter': 'xBR',
@@ -155,16 +167,16 @@ void main() {
     );
     const widescreen = {'swanstation_GPU_WidescreenHack': 'true', 'swanstation_Display_AspectRatio': '16:9'};
     expect(
-      retroStartOptions(widescreen, ps2: false).keys,
+      retroStartOptions(widescreen, console: RetroConsole.ps1).keys,
       isNot(contains('swanstation_GPU_WidescreenHack')),
       reason: 'PS1 widescreen kept for every game (by an older launcher) is not sent',
     );
-    expect(retroStartOptions({}, ps2: false, game: {...widescreen, 'swanstation_CDROM_ReadSpeedup': '2'}), {
-      'swanstation_GPU_PGXPEnable': 'true',
-      'swanstation_GPU_TrueColor': 'true',
-      ...widescreen,
-    }, reason: "the game's own widescreen is sent; only per-game options come from the game's list");
-    expect(retroStartOptions({}, ps2: true), {'pcsx2_anisotropic_filtering': '16x'});
+    expect(
+      retroStartOptions({}, console: RetroConsole.ps1, game: {...widescreen, 'swanstation_CDROM_ReadSpeedup': '2'}),
+      {'swanstation_GPU_PGXPEnable': 'true', 'swanstation_GPU_TrueColor': 'true', ...widescreen},
+      reason: "the game's own widescreen is sent; only per-game options come from the game's list",
+    );
+    expect(retroStartOptions({}, console: RetroConsole.ps2), {'pcsx2_anisotropic_filtering': '16x'});
     expect(
       retroStartOptions({
         'pcsx2_anisotropic_filtering': 'disabled',
@@ -173,7 +185,7 @@ void main() {
         'pcsx2_enable_hw_hacks': 'enabled',
         'pcsx2_fastboot': 'disabled',
         'swanstation_GPU_PGXPEnable': 'false',
-      }, ps2: true),
+      }, console: RetroConsole.ps2),
       {
         'pcsx2_anisotropic_filtering': 'disabled',
         'pcsx2_widescreen_hint': 'enabled (16:9)',

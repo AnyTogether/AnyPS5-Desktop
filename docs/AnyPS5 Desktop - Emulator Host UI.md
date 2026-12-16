@@ -1,12 +1,12 @@
 # The emulator host in the launcher's UI
 
 [The emulator host client](<AnyPS5 Desktop - Emulator Host Client.md>) talks to the emulator host
-(the separate program that runs PS1 games, and PS2 games on a host with
-LRPS2). This page covers the UI built on it: a game's picture in the launcher,
+(the separate program that runs PS1 games, PS2 games on a host with LRPS2 and,
+experimentally, PS3 games on one with parallel-ps3). This page covers the UI built on it: a game's picture in the launcher,
 the object that runs one game in one host, the controllers that play it, the
-model of its in-game menu, and how the launcher plays a PS1 or PS2 disc from
+model of its in-game menu, and how the launcher plays a PS1, PS2 or PS3 disc from
 its emulator library through all of them (behind settings that are off by
-default, see "In the launcher" and "PS2 games").
+default, see "In the launcher", "PS2 games" and "PS3 games").
 
 ## Files
 
@@ -31,10 +31,14 @@ default, see "In the launcher" and "PS2 games").
 | [`lib/ui/retro_host/retro_state_picture.dart`](../lib/ui/retro_host/retro_state_picture.dart) | `retroStatePicture`: the small PNG of the game's picture kept beside a saved state. |
 | [`lib/ui/retro_host/retro_option_sections.dart`](../lib/ui/retro_host/retro_option_sections.dart) | `RetroOptionSection` and `retroOptionSection`: which section of the menu each SwanStation and LRPS2 option belongs to, which are graphics options the Graphics rows stand for, and which are not shown; `retroStartOptions`: the options a game starts with. |
 | [`lib/core/retro_host/retro_host_install.dart`](../lib/core/retro_host/retro_host_install.dart) | `RetroHostInstall`: the host and SwanStation library a build runs, and whether it is checked before each start. |
-| [`lib/ui/retro_host/retro_host_download_model.dart`](../lib/ui/retro_host/retro_host_download_model.dart) | `RetroHostDownloadModel`: Settings › Emulators' row that downloads, updates and repairs the signed host, moving the core packages the player added with it, and what a failed check before a start leaves it saying. `retroDownloadProgressRow` is the progress row both emulator downloads share. |
-| [`lib/ui/retro_host/retro_host_core_download_model.dart`](../lib/ui/retro_host/retro_host_core_download_model.dart) | `RetroHostCoreDownloadModel`: the PS2 emulator (LRPS2's core package) as a download of its own beside the host's row, added from the installed host's release and removed again. |
+| [`lib/ui/retro_host/retro_host_download_model.dart`](../lib/ui/retro_host/retro_host_download_model.dart) | `RetroHostDownloadModel`: the PS1 page's row that downloads, updates, repairs and removes the signed host, for PS1 or for the package that asked (`asking`), moving the core packages the player added with it, and what a failed check before a start leaves it saying. `retroDownloadProgressRow` is the progress row both emulator downloads share. |
+| [`lib/ui/retro_host/retro_host_core_download_model.dart`](../lib/ui/retro_host/retro_host_core_download_model.dart) | `RetroHostCoreDownloadModel`: the PS2 emulator (LRPS2's core package) and the PS3 emulator (parallel-ps3's), each an emulator of its own on its console's page, set up with or without a host there, and removed again. |
+| [`lib/ui/emulator_pages.dart`](../lib/ui/emulator_pages.dart) | The `EmulatorPages` part of `AppModel`: Settings › Emulators' row and status for each console, and each console's own page (see "Settings › Emulators"). |
+| [`lib/core/retro_host/retro_bios.dart`](../lib/core/retro_host/retro_bios.dart) | `RetroBios`: checks the BIOS file a player chose as the emulator would, and copies it where it looks. |
+| [`lib/ui/retro_host/retro_bios_model.dart`](../lib/ui/retro_host/retro_bios_model.dart) | `RetroBiosModel`: a console page's BIOS row, its file picker and what the player is told. |
+| [`lib/ui/retro_host/ps3_firmware_model.dart`](../lib/ui/retro_host/ps3_firmware_model.dart) | `Ps3FirmwareModel`: the PS3 firmware row and the same question on a PS3 game's error screen (see "PS3 games"). |
 | [`lib/core/retro_host/retro_keyboard.dart`](../lib/core/retro_host/retro_keyboard.dart) | `RetroKeyboard`: the keyboard as a PS1 controller, with the keys of a game's Controls. |
-| [`lib/ui/retro_host_play.dart`](../lib/ui/retro_host_play.dart) | `RetroPlay` and the `RetroHostPlaying` part of `AppModel`: the PS1 and PS2 settings and BIOS folders, starting a disc in the host, the commands while it plays, the menu's panel rows, closing. |
+| [`lib/ui/retro_host_play.dart`](../lib/ui/retro_host_play.dart) | `RetroPlay` and the `RetroHostPlaying` part of `AppModel`: the PS1 and PS2 settings, starting a disc in the host, the commands while it plays, the menu's panel rows, closing. |
 | [`lib/ui/retro_host/retro_play_view.dart`](../lib/ui/retro_host/retro_play_view.dart) | `RetroPlayView`: the game over the whole window, with `RetroGameNotice` for the loading and error screens. |
 | [`lib/ui/retro_host/retro_unchecked_mark.dart`](../lib/ui/retro_host/retro_unchecked_mark.dart) | `RetroUncheckedMark`: the small corner label over a game on an unchecked host, only in debug and test builds. |
 
@@ -639,8 +643,50 @@ report the game's speed). Settings › Emulators has no Graphics rows yet.
 
 ## In the launcher
 
-**The host.** A release build gets its host as it gets ffmpeg: Settings ›
-Emulators has a row for the PS1 emulator (`RetroHostDownloadModel`). Before
+### Settings › Emulators
+
+The section has one row for each console, PS1, PS2 and PS3, with how far its
+setup is (`emulatorStatus`): **Not set up**, the download's progress, **Add
+your PS2 BIOS to finish**, **Ready to play** or **Plays in PCSX2**. Under them
+is **Show as folders**. A row opens the console's own page (`Layer.emulator`,
+`openEmulator`), and Back returns to that row. A game whose console has no
+emulator opens the same page from its **Set up** button, and Back then goes to
+the game.
+
+A page has every step of its console, in order, and never names or waits for
+another console:
+
+1. the launcher's own emulator: **Download the PS2 emulator**, then its
+   version;
+2. **PS2 BIOS**: the player chooses their file. It is checked as the emulator
+   checks it and copied in, or refused at once (`RetroBios`);
+3. **Play PS2 games in**: this window or the other emulator, shown only when
+   both are there;
+4. **Use PCSX2 instead**: an emulator installed on the computer;
+5. **Remove the PS2 emulator**.
+
+The PS3 page is the same, with parallel-ps3 (marked experimental), **PS3 firmware**
+in place of the BIOS, and RPCS3.
+
+All three run on one host, which is a detail the player is not asked to know.
+Whichever is set up first brings the host with it
+(`RetroHostDownloadModel.download`, `asking`), and only that console is turned
+on. Setting up PS1 when another console already brought the host downloads nothing.
+Removing one console deletes the host only when no other uses it. This replaced
+one list in which PS2 could not be set up, or even seen, before PS1 was.
+
+**The BIOS check.** SwanStation takes a file by its size (512 KiB, or a PS2's
+or PS3's BIOS at its own size), so PS1's check is the size. For PS2 the file is
+4 to 8 MiB and holds a ROM directory starting with `RESET` that lists `ROMVER`
+(LRPS2's `IsBIOS`), since a console's other dumps (`.ROM1`, `.DIFF`) have the
+size of a BIOS but are not one. Its `.nvm` and `.mec` files are copied along
+when they sit beside it, and never over ones already there. The picker shows
+every file, as a BIOS has no fixed extension.
+
+### The host and its emulators
+
+**The host.** A release build gets its host as it gets ffmpeg: the PS1 page
+has a row for the PS1 emulator (`RetroHostDownloadModel`). Before
 anything is installed it says **Download the PS1 emulator**. Nothing is asked
 of GitHub until the player selects it. Then the row shows the download's
 progress, and selecting it again stops it, even while the kept host is still
@@ -677,38 +723,29 @@ puts it back (`RetroHostRelease.restore`). The next start checks the installed
 host anyway, and a missing host is offered for download again. The first host installed turns the setting
 below on, since the player asked for the emulator to play PS1 games with it.
 
-**The PS2 emulator.** LRPS2 is a download of its own
+**The PS2 emulator.** LRPS2 is a package of its own
 (`RetroHostCoreDownloadModel`, `RetroHostDownloadModel.ps2`), since a player
-who plays only PS1 games should never download it. Its row sits right under
-the PS1 emulator's, and only while the installed host's release has an LRPS2
-package for this system ([Emulator host client](<AnyPS5 Desktop - Emulator Host Client.md>)
-"Core packages"): never for a host 1.0.0, never in a debug or test build that
-runs an unchecked host, and not before a host is installed.
+who plays only PS1 games should never download it. The PS2 page offers it
+wherever a host can be downloaded, whether or not one is installed.
 
-- Before it is added the row says **Download the PS2 emulator**, and that it
-  comes from the same signed release as the PS1 emulator, updates with it and
-  is checked before every game. Selecting it fetches the LRPS2 package of the
-  installed host's own release (the one tagged as the host's `.release-tag`)
-  and nothing else, shows the same progress row as the host's
-  (`retroDownloadProgressRow`), shuts the kept host down, adds the package
-  beside the host and says **PS2 emulator 1.1.0 is ready**. The first one
-  added turns **Run PS2 games in the separate host** on, as the first host
-  turns PS1 on. When GitHub has no release under the installed host's tag the
-  row says the PS2 emulator of this release could not be found, and to update
-  the PS1 emulator first.
-- Once added the row says **PS2 emulator 1.1.0**, the host's version, and that
-  it updates with the PS1 emulator; selecting it looks for a newer release of
-  both, as the host's row does. A host update installs LRPS2 from the new
-  release in the same step, and a new release without it removes it.
-- **Remove the PS2 emulator** (a destructive row under the PS2 BIOS folder)
-  deletes LRPS2's files once the kept host has exited. The PS2 setting, BIOS,
-  memory cards and save states stay, so adding it again plays on as before.
-- Adding and removing are refused while a game plays or starts ("Close the
-  game first, then add or remove the PS2 emulator"), no game starts while
-  they run, and the host is not downloaded meanwhile.
+- **Download the PS2 emulator** with no host installed, a damaged one, or one
+  whose release has no LRPS2 package (1.0.0) fetches the newest release's host
+  and LRPS2 and puts both in place in one step. A newest release without LRPS2
+  installs nothing, and the row says so. With a host whose release has the
+  package, only the package is fetched, from that release (the one tagged as
+  the host's `.release-tag`), and added beside the host. Either way it then says
+  **PS2 emulator 1.1.0 is ready** and turns PS2 games on.
+- Once added the row says **PS2 emulator 1.1.0**; selecting it looks for a newer
+  release. An update from either page moves every installed package in the same
+  step, and a new release without LRPS2 removes it and says so.
+- **Remove the PS2 emulator** deletes LRPS2's files once the kept host has
+  exited, and the host too when PS1 was never set up. The BIOS, memory cards and
+  save states stay, so adding it again plays on as before.
+- Adding and removing are refused while a game plays or starts, no game starts
+  while they run, and the host is not downloaded meanwhile.
 
-**The setting.** Settings › Emulators › **Run PS1 games in the separate
-host** (`Preferences.retroHostPs1`) is off by default. The row shows only
+**The setting.** Whether PS1 discs play in the launcher's window
+(`Preferences.retroHostPs1`) is off until the PS1 emulator is set up. It acts only
 where a host is found (`AppModel.retroHostInstall`): the downloaded release
 (`RetroHostDownloadModel.installed`), or in a debug or test build the host
 that `ANYPS5_RETRO_HOST` names (`AppModel.retroHostUnchecked`, from
@@ -734,32 +771,20 @@ it does not change while the launcher runs. The downloaded host is read from
 is made and again only when that folder may have changed: after a download
 reached putting its host in place, and after the installed host failed its
 check before a start, so a host with a file gone stops being offered to PS1
-games. With no host found the row is hidden and a PS1 disc goes to
+games. With no host found a PS1 disc goes to
 DuckStation as before, even with the setting saved as on. With the setting
-on, a PS1 disc needs no DuckStation: it is not shown as "Emulator required",
-and the PS1 folder on Home groups its games. The row **PS1 BIOS folder**
-opens the folder the BIOS goes in.
+on, a PS1 disc needs no DuckStation: it is not shown as "Emulator required".
 
-**PS2 games** (a proposal: host `docs/ps2.md` "The BIOS" leaves the launcher
-side to the launchers). Under the PS1 rows Settings › Emulators has PS2 rows
-made the same way (`_retroHostPs2SettingsRows`):
+**PS2 games.** The PS2 page follows host `docs/ps2.md` "The BIOS":
 
 - Where the host found has LRPS2 beside it (`RetroHostInstall.ps2Core`: a
   signed host with the PS2 emulator added, or an unchecked host built with
-  it), **Run PS2 games in the separate host** (`Preferences.retroHostPs2`),
-  off by default. With it on a PS2 disc plays in the launcher's window instead
-  of PCSX2, needs no PCSX2 (`playsInHost`), and **PS2 BIOS folder** opens
+  it) and `Preferences.retroHostPs2` is on, a PS2 disc plays in the launcher's
+  window instead of PCSX2 and needs no PCSX2 (`playsInHost`). Its BIOS goes in
   `AppPaths.retroPs2Bios`, `pcsx2/bios` in the same system directory, where
-  LRPS2 looks for the player's BIOS. The launcher does not read, check or copy
-  the BIOS; the player puts it there, as for PS1. Host `docs/ps2.md` proposes a
-  picked file checked as LRPS2's `IsBIOS` does and copied in; that is left
-  out to keep the PS2 rows the PS1 rows' shape, and can follow if the
-  maintainers want it.
-  Under them is **Remove the PS2 emulator** for a signed host.
-- Where the host has no LRPS2 (the PS2 emulator not added, or a signed host
-  1.0.0, whose release has none), there are no PS2 rows but the PS2
-  emulator's download where its release has it, and PS2 discs start in
-  PCSX2. The setting does nothing then, even saved as on.
+  LRPS2 looks.
+- Where the host has no LRPS2, PS2 discs start in PCSX2. The setting does
+  nothing then, even saved as on.
 - Turning the setting on or off scans the library again, and so do adding and
   removing the PS2 emulator and a host update that drops it: a PS2 cue sheet
   is listed only while PS2
@@ -769,15 +794,15 @@ made the same way (`_retroHostPs2SettingsRows`):
 
 A PS2 disc starts on the same host as a PS1 disc, with `console` `ps2`, LRPS2
 as `core`, `saves` `AppPaths.retroPs2Saves` (`retro/saves/ps2`), and only the
-kept options of LRPS2 (`pcsx2_...`, `retroOptionSent(key, ps2: true)`); a PS1
+kept options of LRPS2 (`pcsx2_...`, `retroOptionSent(key, console: RetroConsole.ps2)`); a PS1
 disc gets only SwanStation's, so the two cores share one list of the player's
 choices. A host whose `welcome` does not list `ps2` is never sent the game:
 `RetroHostGame.consoleRefused` ends it and its screen says the host needs
 updating; a toast says the same when a signed release's check finds no LRPS2
 to hold.
 LRPS2's `bios` (no BIOS it takes in `pcsx2/bios`) shows **No PS2 BIOS was
-found** with the PS2 BIOS folder offered on the options key
-(`retroBiosFolderOf`), as the PS1 error screen offers the PS1 folder. The
+found** with the PS2 BIOS file asked for on the options key
+(`retroBiosNeeded`), as the PS1 error screen asks for the PS1 one. The
 in-game menu is the PS1 one: LRPS2's system and controller options are under
 Advanced (`retroOptionSection`), with their own titles. Its resolution scale
 (`pcsx2_upscale_multiplier`) is the Graphics page's Internal resolution row
@@ -789,6 +814,43 @@ other video, emulation and hardware fix options are hidden (see "Graphics").
 LRPS2 starts with when the folder holds more than one, says it takes effect at
 the next start. The kept host stays for the next game while the game selected
 plays in the host, PS1 or PS2. Online play stays PS1-only and is not touched.
+
+**PS3 games (experimental)** (host `docs/ps3.md`). The PS3 page works as the PS2
+page does, with the host's PS3 package (`RetroHostDownloadModel.ps3`) and
+`Preferences.retroHostPs3`, and plays PS3 discs on parallel-ps3 instead of RPCS3.
+Until a host release has that package, its download installs nothing and says so.
+While one core package is being added or removed, the other and the host wait
+(`coreBusy`). A host update that drops a core says so for each core it drops.
+What differs from PS2:
+
+- **PS3 firmware** (in place of the BIOS row). parallel-ps3 needs Sony's own
+  firmware, which is neither shipped nor downloaded: the player picks their own
+  `PS3UPDAT.PUP` and [`ps3_firmware.dart`](../lib/core/retro_host/ps3_firmware.dart)
+  copies it to `parallel-ps3` in the host's system directory, where the core
+  installs it at the next start. Its
+  header is checked as the core does first (magic, and lengths within the
+  file), so a wrong file or a download cut short is refused at once. The core
+  installs a file only while no firmware is installed, which it tells by
+  `dev_flash/sys/external/liblv2.sprx`; a newly chosen file therefore removes
+  that one file, or a newer firmware chosen for a game that needs it would do
+  nothing. The saves (`dev_hdd0`) are not touched. Nothing is asked while a game
+  plays, and no PS3 game starts while the file is being copied.
+- **No firmware, or too old a one**, is one error code (`bios`), so one text
+  covers both, and the options key on that screen asks for the file.
+- **Loading** says that a first start can take several minutes: the core
+  installs the firmware and compiles the game, and the host allows ten minutes.
+- **No save states, resolution, Graphics page or Auto.** The host saves no PS3
+  state, and it passes the core's resolution scale on without judging it.
+- **Options.** parallel-ps3 lists about eighty, mostly accuracy and debugging
+  switches that its game database sets where a game needs them. The menu shows
+  language, region and confirm button under Console, and write color buffers,
+  shader mode and SPU block size under Advanced (`_ps3Shown`); no other is
+  shown or sent. The host lists none with `restart`, though the core applies
+  them at a start, so the launcher says so itself (`retroOptionNeedsRestart`).
+
+The library lists PS3 discs as extracted folders only. The host also takes
+`.iso` images, which the library does not find yet. The Mac launcher, in
+AnyPS5-ARM, has no PS3 yet.
 
 **Starting.** `AppModel.play` sends a PS1 disc to `_playInHost` when
 `playsInHost` says so. It asks the family rules first, as every start does.
@@ -954,8 +1016,8 @@ with an error stays on its error screen ("Night Racer stopped") with the words
 for its `errorCode` (`retroHostErrorKey`; a code the launcher does not know is
 "The game stopped because of an error.", as protocol.md "Compatibility" asks),
 and Enter or Cross goes back to the library. A game with no BIOS it can use
-also offers the PS1 BIOS folder there (O or Triangle,
-`openRetroBiosFolder`, as the Settings row opens it). A host that speaks another
+also asks for the PS1 BIOS there (O or Triangle,
+`RetroBiosModel.choose`, as the PS1 page's row does). A host that speaks another
 protocol version shows that it needs updating, and a host that never greeted
 the launcher shows that it could not be started.
 
@@ -1263,18 +1325,20 @@ native memory as a real ring slot would be, so no host is started.
   says nothing new, the open menu redrawn for one that does, and an error
   that is the launcher's change; the host looked for once; quitting
   (`shutDownRetroHosts`) shutting down the game's host and the kept one, and
-  not waiting past its limit for a host that does not exit; the BIOS folder
-  offered only for a missing BIOS; the Screenshot and Share toast; and the
+  not waiting past its limit for a host that does not exit; the BIOS
+  file asked for only for a missing BIOS, refused when it is not one; a game with
+  no emulator opening its console's page, and Back from there; the Screenshot and Share toast; and the
   loading line in English and in Turkish.
 - [`retro_host_play_golden_test.dart`](../test/ui/retro_host_play_golden_test.dart)
-  draws the loading screen, the error screen (no BIOS, with its folder hint),
+  draws the loading screen, the error screen (no BIOS, with the key that asks for it),
   the game's picture, the menu's
   first page over it (with the Graphics row after Audio), a PS1 game's
   Graphics page, a PS2 game's Graphics page with a saved 8x refused (the
   recorded LRPS2 status), its Console page, the game on an unchecked host with
-  its mark in the corner, and Settings › Emulators with the
-  host's rows: the debug host's with its unchecked notice, the download offered
-  before a host is installed, and the downloaded release installed and turned on.
+  its mark in the corner, and Settings › Emulators: each
+  console's row with its status, the PS1 and PS2 pages before anything is set up
+  and once set up, the PS2 page of a debug host with its unchecked notice, and
+  the PS3 page.
   The game's own goldens play on the signed release's host, as a release has
   it, so they show no mark.
 - [`retro_host_unchecked_mark_test.dart`](../test/ui/retro_host_unchecked_mark_test.dart)
@@ -1365,7 +1429,7 @@ repository's release workflow packed, such as its `release-<system>`
 artifact) or `packer` and `coreLicence` (the packer packs the host and core),
 the launcher gets its host as a release build does instead. The release is
 signed with the fixture key of `test/fixtures/retro_host_release`, served from
-a fake GitHub and downloaded through Settings › Emulators' row, and every host
+a fake GitHub and downloaded through the PS1 page's row, and every host
 is started through its checked files. Those must be held while it plays and
 let go after it has exited. Then the PS-EXE is put on a disc in a games folder, OpenBIOS goes in the
 PS1 BIOS folder, and `AppModel.play` starts the disc with the setting on. The
@@ -1409,11 +1473,23 @@ Save state's slots with two
 pictures saved from the game's frame through the real path, and Overwrite slot
 1?.
 
+PS3 has tests of its own, with no firmware of any kind:
+[`test/ui/retro_host_ps3_test.dart`](../test/ui/retro_host_ps3_test.dart) covers
+the rows, the firmware question, a disc's `start`, its missing firmware, its menu
+and the signed release's PS3 package, and
+[`test/core/retro_host/ps3_firmware_test.dart`](../test/core/retro_host/ps3_firmware_test.dart)
+the copying, with stand-ins that have only the header
+([`test/support/ps3_update.dart`](../test/support/ps3_update.dart)). The client
+was also run against the host and core of host PR #32's Windows build with a real
+disc folder and no firmware: it ended with `bios`, as recorded. No PS3 game has
+been seen running in the launcher.
+
 PS2 has tests of its own, with no BIOS of any kind:
 [`test/ui/retro_host_ps2_test.dart`](../test/ui/retro_host_ps2_test.dart)
-covers the PS2 rows with and without LRPS2 beside the host, the folder they
-open, a PS2 disc's `start`, a PS1 disc on the same host, a host without `ps2`,
-the real LRPS2's `bios` and its folder, a running PS2 game's menu, the
+covers the PS2 page with and without LRPS2 beside the host, PS2 set up alone and
+removed again with nothing of PS1 turned on, PS1 set up after it without a
+download, a newest release without LRPS2, a PS2 disc's `start`, a PS1 disc on the same host, a host without `ps2`,
+the real LRPS2's `bios`, a running PS2 game's menu, the
 internal resolution on the Graphics page from the recorded LRPS2 status
 (offered, chosen and kept on a host with `ps2ResolutionLimits`, its refusal
 also on the first page's Graphics row; neither offered nor sent on one
@@ -1422,7 +1498,7 @@ kept from before left out of `start`, and
 the signed releases: 1.0.0 with no PS2 emulator to offer, and the 1.1.0 release
 with its LRPS2 package
 ([`test/fixtures/retro_host_release_lrps2`](../test/fixtures/retro_host_release_lrps2/SHA256SUMS)),
-offered beside the host until it is added and then played on. From a fake
+offered on the PS2 page until it is added and then played on. From a fake
 GitHub it downloads the host alone, adds the PS2 emulator (only this system's
 LRPS2 files fetched), updates the host to a release with LRPS2 (moved) and
 then to one without it (removed), and checks that a PS2 cue sheet
@@ -1436,10 +1512,10 @@ not on GitHub. It replays the statuses in
 [`test/support/ps2_host_recording.dart`](../test/support/ps2_host_recording.dart)
 (described in [Emulator host client](<AnyPS5 Desktop - Emulator Host Client.md>) "PS2 games").
 [`retro_host_play_golden_test.dart`](../test/ui/retro_host_play_golden_test.dart)
-draws the PS2 rows, the PS2 emulator offered beside the installed PS1
-emulator (`settings_emulators_host_ps2_offer_en.png`), added with its Remove
-row (`settings_emulators_host_ps2_release_en.png`), and the PS2 missing-BIOS
-screen.
+draws the three consoles' rows, each console's page before and after its setup,
+and the PS2 missing-BIOS screen.
+[`retro_bios_test.dart`](../test/core/retro_host/retro_bios_test.dart) covers
+which files are taken as a BIOS, with made-up files that hold only the frame.
 
 ## Not yet
 

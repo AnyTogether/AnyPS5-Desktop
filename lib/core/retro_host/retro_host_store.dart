@@ -18,7 +18,7 @@ typedef RetroHostDownload = ({Directory folder, String tag});
 /// RetroHost/
 ///     host/          the unpacked host package, with SHA256SUMS, SHA256SUMS.sig, its .files and
 ///                    .release-tag (the tag it was published under) beside it, and each core
-///                    package the player added (the PS2 emulator, LRPS2) unpacked beside it
+///                    package the player added (the PS2 emulator, LRPS2, or the PS3 emulator, parallel-ps3) unpacked beside it
 ///                    with its own .files
 ///     host.new/      a host being unpacked (RetroHostRelease.install)
 ///     host.old/      the host it replaces, until it can be removed
@@ -48,7 +48,8 @@ class RetroHostStore {
   /// host left in `host.old` by a launcher stopped in the middle of putting a new one in place is
   /// put back first ([RetroHostRelease.restore]). Its [RetroHostInstall.ps2Core] is the release's
   /// LRPS2 when the release's `.files` lists one (a host with `ps2`), as [check] decides it, and
-  /// null otherwise, even with a stray `pcsx2_libretro` file in the folder.
+  /// null otherwise, even with a stray `pcsx2_libretro` file in the folder; its
+  /// [RetroHostInstall.ps3Core] is the release's parallel-ps3 in the same way.
   RetroHostInstall? installed() {
     final target = system;
     if (target == null) return null;
@@ -57,11 +58,14 @@ class RetroHostStore {
     final host = p.join(folder.path, target.executable);
     final core = p.join(folder.path, target.core);
     if (!File(host).existsSync() || !File(core).existsSync()) return null;
-    final ps2Core = p.join(folder.path, target.ps2Core);
+    String? coreOf(RetroHostCorePackage core) => RetroHostRelease.installedHasCore(folder, core, system: target)
+        ? p.join(folder.path, core.library(target))
+        : null;
     return RetroHostInstall(
       host: host,
       core: core,
-      ps2Core: RetroHostRelease.installedHasPs2Core(folder, system: target) ? ps2Core : null,
+      ps2Core: coreOf(RetroHostCorePackage.lrps2),
+      ps3Core: coreOf(RetroHostCorePackage.ps3),
       checked: true,
     );
   }
@@ -289,6 +293,15 @@ class RetroHostStore {
         ToolkitFailureKind.badLayout,
         '${core.name} could not be removed: ${failure.osError?.message ?? failure.message}',
       );
+    }
+  }
+
+  /// Deletes the installed host, and everything beside it. Stop the host first.
+  void remove() {
+    try {
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+    } on FileSystemException catch (failure) {
+      throw ToolkitFailure(ToolkitFailureKind.badLayout, failure.osError?.message ?? failure.message);
     }
   }
 

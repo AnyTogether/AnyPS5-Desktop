@@ -130,8 +130,8 @@ class RetroHostGame extends ChangeNotifier {
   String? get failure => _failure;
   String? _failure;
 
-  /// The game was a PS2 one and its host does not list `ps2`, so it was never started: that host
-  /// plays PS1 games only and needs updating for PS2.
+  /// The game was a PS2 or PS3 one and its host does not list `ps2` or `ps3`, so it was never
+  /// started: that host needs updating for it.
   bool get consoleRefused => _consoleRefused;
   bool _consoleRefused = false;
 
@@ -222,9 +222,14 @@ class RetroHostGame extends ChangeNotifier {
     try {
       await session.ready;
       if (_phase != RetroHostGamePhase.starting) return;
-      if (request.console == RetroConsole.ps2 && !session.canPlayPs2) {
+      final missing = switch (request.console) {
+        RetroConsole.ps2 when !session.canPlayPs2 => retroCapabilityPs2,
+        RetroConsole.ps3 when !session.canPlayPs3 => retroCapabilityPs3,
+        _ => null,
+      };
+      if (missing != null) {
         _consoleRefused = true;
-        _end(failure: 'The host does not list the $retroCapabilityPs2 capability.');
+        _end(failure: 'The host does not list the $missing capability.');
         return;
       }
       final resolution = switch (request) {
