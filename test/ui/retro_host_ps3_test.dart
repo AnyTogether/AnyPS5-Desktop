@@ -216,7 +216,7 @@ void main() {
       tearDown(() async => github.close());
       final system = RetroHostSystem.current!.name;
 
-      test('added on its own, moved with the host, said when a release lacks it, the firmware kept', () async {
+      test('added on its own, moved with the host, kept from a release that lacks it, the firmware kept', () async {
         github.releases.add(retroHostFixtureRelease(ps3: true));
         launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api);
         final model = launcher.model;
@@ -244,10 +244,10 @@ void main() {
           ..writeAsBytesSync(ps3UpdateStandIn());
         github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.4.0', ps2: true));
         await model.retroHostDownload.download();
-        expect(model.toast, T.text('retroHostPs3Dropped'));
-        expect(model.retroHostDownload.installedCores, {RetroHostCorePackage.lrps2});
+        expect(model.toast, T.format('retroHostUpToDate', ['1.3.1']), reason: 'an update would remove PS3');
+        expect(model.retroHostDownload.installedCores, {RetroHostCorePackage.lrps2, RetroHostCorePackage.ps3});
         expect(firmwareFile(model).existsSync(), isTrue);
-        expect(row('retro-host-ps3-remove'), isNull);
+        expect(row('retro-host-ps3-remove'), isNotNull);
       });
 
       test('set up alone, with nothing of PS1 or PS2 turned on, and nothing left once removed', () async {

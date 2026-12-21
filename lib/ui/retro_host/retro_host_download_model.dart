@@ -21,7 +21,12 @@ class RetroHostDownloadModel {
   RetroHostDownloadModel(this.app)
     : store = RetroHostStore(app.paths.retroHost, keys: app.services.retroHostReleases?.signingKeys) {
     _look();
+    // Before this was kept, a host here was always the PS1 emulator's: PS2 was added to it.
+    app.preferences.retroHostPs1SetUp ??= app.preferences.retroHostPs1 || _installed != null;
   }
+
+  /// Whether the PS1 emulator is set up ([Preferences.retroHostPs1SetUp]) and its host here.
+  bool get ps1SetUp => _installed != null && app.preferences.retroHostPs1SetUp == true;
 
   final AppModel app;
   final RetroHostStore store;
@@ -174,11 +179,16 @@ class RetroHostDownloadModel {
     try {
       final release = RetroHostStore.newest(await source.all());
       final offered = release == null ? null : RetroHostVersion.tryParse(release.version);
+      // A newer release without an emulator added here is not taken: it would remove it.
+      final losesCore =
+          release != null &&
+          offered != null &&
+          [ps2, ps3].any((package) => had.contains(package.core) && !package.isIn(release, offered));
       if (!adding &&
           before != null &&
           broken == null &&
           offered != null &&
-          offered.compareTo(before) <= 0 &&
+          (offered.compareTo(before) <= 0 || losesCore) &&
           await _installedPassesCheck()) {
         app.show(T.format('${words}UpToDate', ['$before']));
         return;
@@ -269,14 +279,16 @@ class RetroHostDownloadModel {
       if (hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('retroHostDownloadCloseGame'));
       if (installedCores.isEmpty) store.remove();
       broken = null;
-      app.setRetroHostPs1(false);
+      app.forgetRetroHostPs1();
       app.show(T.text('retroHostRemoved'));
     } on ToolkitFailure catch (failure) {
       app.show(T.format('retroHostRemoveFailed', [failure.message]));
     } finally {
       installing = false;
       lookAgain();
-      app.refresh();
+      app
+        ..fitPanelFocus()
+        ..refresh();
     }
   }
 

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import '../../core/audio/tones.dart';
-import '../../core/game_library.dart';
 import '../../core/retro_host/retro_host_release.dart';
 import '../../core/toolkit_download.dart';
 import '../app_model.dart';
@@ -203,9 +202,7 @@ class RetroHostCoreDownloadModel {
     try {
       await app.stopKeptRetroHost();
       if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('${words}CloseGame'));
-      if (host.installedCores.length > 1 ||
-          app.preferences.retroHostPs1 ||
-          app.standaloneEmulator(RetroPlatform.ps1) != null) {
+      if (host.installedCores.length > 1 || host.ps1SetUp) {
         host.store.removeCore(core);
       } else {
         host.store.remove();
@@ -217,7 +214,9 @@ class RetroHostCoreDownloadModel {
       _removing = false;
       host.installing = false;
       host.lookAgain();
-      app.refresh();
+      app
+        ..fitPanelFocus()
+        ..refresh();
     }
   }
 

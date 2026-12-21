@@ -61,6 +61,24 @@ void main() {
     expect(File(p.join(bios.folder, 'scph.nvm')).readAsBytesSync(), [9], reason: "the console's settings are kept");
   });
 
+  test('a different BIOS of the same name keeps the one there, which may be the only copy', () async {
+    final bios = RetroBios(RetroPlatform.ps2, p.join(temp.path, 'pcsx2', 'bios'));
+    final first = ps2Image();
+    File(p.join(bios.folder, 'scph.ROM0'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(first);
+    final second = ps2Image()..[0] = 1;
+    final chosen = file('scph.ROM0', second);
+    file('scph.nvm', [1, 2, 3]);
+    await bios.add(chosen);
+    expect(File(p.join(bios.folder, 'scph.ROM0')).readAsBytesSync(), first);
+    expect(File(p.join(bios.folder, 'scph (2).ROM0')).readAsBytesSync(), second);
+    expect(File(p.join(bios.folder, 'scph (2).nvm')).readAsBytesSync(), [1, 2, 3], reason: 'its companion follows');
+
+    await bios.add(chosen);
+    expect(Directory(bios.folder).listSync(), hasLength(3), reason: 'the same BIOS again is not copied twice');
+  });
+
   test('the file already in the folder can be chosen again', () async {
     final bios = RetroBios(RetroPlatform.ps1, p.join(temp.path, 'chosen'));
     final path = file('SCPH1001.BIN', Uint8List(512 * 1024));

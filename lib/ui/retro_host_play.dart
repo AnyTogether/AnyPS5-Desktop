@@ -309,9 +309,22 @@ extension RetroHostPlaying on AppModel {
   /// no longer held: before the host is replaced by a download.
   Future<void> stopKeptRetroHost() => retroHostKeeper.shutdown();
 
+  /// Has PS1 games play in the host, or in the emulator chosen instead; on, the PS1 emulator
+  /// counts as set up ([Preferences.retroHostPs1SetUp]).
   void setRetroHostPs1(bool enabled) {
-    if (preferences.retroHostPs1 == enabled) return;
+    if (preferences.retroHostPs1 == enabled && (!enabled || preferences.retroHostPs1SetUp == true)) return;
     preferences.retroHostPs1 = enabled;
+    if (enabled) preferences.retroHostPs1SetUp = true;
+    savePreferences();
+    _changed();
+  }
+
+  /// The PS1 emulator was removed: its page offers it again, and PS1 games no longer play in it.
+  void forgetRetroHostPs1() {
+    if (!preferences.retroHostPs1 && preferences.retroHostPs1SetUp == false) return;
+    preferences
+      ..retroHostPs1 = false
+      ..retroHostPs1SetUp = false;
     savePreferences();
     _changed();
   }
