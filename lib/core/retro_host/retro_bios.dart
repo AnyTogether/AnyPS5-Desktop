@@ -51,28 +51,54 @@ class RetroBios {
   static const _ps2Companions = {'.nvm', '.mec'};
 
   /// Copies the BIOS the player chose at [path] into [folder], a PS2's with its `.nvm` and `.mec`
-  /// files where they sit beside it and none is there yet. Throws [NotABios] for another file, and
+  /// files where they sit beside it and none is there yet. A different file of the same name there,
+  /// which may be the player's only copy, is kept: the chosen one gets a free name such as
+  /// `scph1001 (2).bin`, and its companions that name too. Throws [NotABios] for another file, and
   /// [FileSystemException] when it cannot be copied; what was there before is then left as it was.
   Future<void> add(String path) async {
     final chosen = File(path);
     if (!_rightSize(await chosen.length())) throw const NotABios();
-    if (platform == RetroPlatform.ps2 && !isPs2Bios(await chosen.readAsBytes())) throw const NotABios();
+    final bytes = await chosen.readAsBytes();
+    if (platform == RetroPlatform.ps2 && !isPs2Bios(bytes)) throw const NotABios();
     await Directory(folder).create(recursive: true);
-    await _copy(chosen);
+    final to = await _freeFor(chosen, bytes);
+    await _copy(chosen, to);
     if (platform != RetroPlatform.ps2) return;
     final name = p.basenameWithoutExtension(path).toLowerCase();
+    final stem = p.basenameWithoutExtension(to.path);
     await for (final entry in chosen.parent.list()) {
+      final extension = p.extension(entry.path);
+      final companion = File(p.join(folder, '$stem$extension'));
       if (entry is File &&
           p.basenameWithoutExtension(entry.path).toLowerCase() == name &&
-          _ps2Companions.contains(p.extension(entry.path).toLowerCase()) &&
-          !await File(p.join(folder, p.basename(entry.path))).exists()) {
-        await _copy(entry);
+          _ps2Companions.contains(extension.toLowerCase()) &&
+          !await companion.exists()) {
+        await _copy(entry, companion);
       }
     }
   }
 
-  Future<void> _copy(File from) async {
-    final to = File(p.join(folder, p.basename(from.path)));
+  /// Where in [folder] the BIOS [from], whose content is [bytes], goes: under its own name unless a
+  /// different file has it, the same BIOS included where it is already there.
+  Future<File> _freeFor(File from, Uint8List bytes) async {
+    final stem = p.basenameWithoutExtension(from.path);
+    final extension = p.extension(from.path);
+    for (var number = 1; ; number++) {
+      final to = File(p.join(folder, number == 1 ? '$stem$extension' : '$stem ($number)$extension'));
+      if (!await to.exists() || await FileSystemEntity.identical(from.path, to.path)) return to;
+      if (await to.length() == bytes.length && _same(await to.readAsBytes(), bytes)) return to;
+    }
+  }
+
+  static bool _same(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var at = 0; at < a.length; at++) {
+      if (a[at] != b[at]) return false;
+    }
+    return true;
+  }
+
+  Future<void> _copy(File from, File to) async {
     if (await to.exists() && await FileSystemEntity.identical(from.path, to.path)) return;
     final part = File('${to.path}$_part');
     try {

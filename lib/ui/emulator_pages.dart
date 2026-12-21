@@ -82,7 +82,7 @@ extension EmulatorPages on AppModel {
   /// was [chosen] too, which of the two plays.
   List<PanelRow> _ownEmulatorRows(RetroPlatform platform, {required String? chosen}) {
     final unchecked = retroHostUnchecked != null;
-    final setUpBefore = _ownEmulatorOn(platform) || chosen != null;
+    final setUpBefore = _ownEmulatorSetUp(platform, chosen: chosen);
     final there = _ownEmulatorThere(platform);
     return [
       ...switch (platform) {
@@ -117,16 +117,25 @@ extension EmulatorPages on AppModel {
     return switch (platform) {
       RetroPlatform.ps1 => retroHostDownload.removeRows(
         uncheckedHost: unchecked,
-        setUpBefore: _ownEmulatorOn(platform) || chosen != null,
+        setUpBefore: _ownEmulatorSetUp(platform, chosen: chosen),
       ),
       RetroPlatform.ps2 => retroHostDownload.ps2.removeRows(uncheckedHost: unchecked),
       RetroPlatform.ps3 => const [],
     };
   }
 
-  /// Whether the launcher's own emulator for [platform] is on this computer.
+  /// Whether [platform]'s page set up the launcher's own emulator, which may have been [chosen]
+  /// against since: PS1's is kept apart from the host, which can be there for PS2 alone.
+  bool _ownEmulatorSetUp(RetroPlatform platform, {required String? chosen}) => switch (platform) {
+    RetroPlatform.ps1 => retroHostDownload.ps1SetUp,
+    RetroPlatform.ps2 => _ownEmulatorOn(platform) || chosen != null,
+    RetroPlatform.ps3 => false,
+  };
+
+  /// Whether the launcher's own emulator for [platform] is on this computer: for PS1, the host set
+  /// up from its page, or the unchecked host.
   bool _ownEmulatorThere(RetroPlatform platform) => switch (platform) {
-    RetroPlatform.ps1 => retroHostInstall != null,
+    RetroPlatform.ps1 => retroHostUnchecked != null || retroHostDownload.ps1SetUp,
     RetroPlatform.ps2 => retroHostInstall?.ps2Core != null,
     RetroPlatform.ps3 => false,
   };

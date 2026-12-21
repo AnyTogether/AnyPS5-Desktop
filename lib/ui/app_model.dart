@@ -186,6 +186,7 @@ class Preferences {
     }
     ..showRetroFolders = json['showRetroFolders'] == true
     ..retroHostPs1 = json['retroHostPs1'] == true
+    ..retroHostPs1SetUp = json['retroHostPs1SetUp'] as bool?
     ..retroHostPs2 = json['retroHostPs2'] == true
     ..retroHostVolume = switch (json['retroHostVolume']) {
       final num value => value.toInt().clamp(0, 100),
@@ -338,6 +339,11 @@ class Preferences {
   /// launcher's window through the emulator host (retro_host_play.dart) instead of DuckStation.
   /// Off until turned on; it acts only where a host is found ([RetroHostInstall.locate]).
   bool retroHostPs1 = false;
+
+  /// Whether the PS1 page's own emulator is set up: set up, and not removed since, whichever
+  /// emulator [retroHostPs1] has PS1 games play in. The host can be there for PS2 alone. Null in a
+  /// file saved before it was kept, until [RetroHostDownloadModel] sets it from what was there.
+  bool? retroHostPs1SetUp = false;
 
   /// Settings › Emulators › PS2 › Play PS2 games in › This window, on once its emulator is set
   /// up: a PS2 disc plays in the launcher's
@@ -551,6 +557,7 @@ class Preferences {
     if (retroEmulators.isNotEmpty) 'retroEmulators': retroEmulators,
     if (showRetroFolders) 'showRetroFolders': true,
     if (retroHostPs1) 'retroHostPs1': true,
+    if (retroHostPs1SetUp case final setUp?) 'retroHostPs1SetUp': setUp,
     if (retroHostPs2) 'retroHostPs2': true,
     if (retroHostVolume != 100) 'retroHostVolume': retroHostVolume,
     if (retroHostMuted) 'retroHostMuted': true,
@@ -8354,6 +8361,14 @@ class AppModel extends ChangeNotifier {
     return categories[panelCategory.clamp(0, categories.length - 1)].rows;
   }
 
+  /// Keeps the focus on a row of the open panel after it lost rows, as a removal does: past its end,
+  /// the focus goes to its last row that takes it.
+  void fitPanelFocus() {
+    final rows = _currentRows;
+    if (panelRow < rows.length) return;
+    panelRow = rows.lastIndexWhere((row) => row.focusable).clamp(0, rows.length);
+  }
+
   void _skipToFocusable() {
     final rows = _currentRows;
     while (panelRow < rows.length && !rows[panelRow].focusable) {
@@ -8367,6 +8382,7 @@ class AppModel extends ChangeNotifier {
   void panelCommand(Command command) => _panelCommand(command);
 
   void _panelCommand(Command command) {
+    fitPanelFocus();
     final categories = panelCategories();
     final rows = _currentRows;
     int nextFocusable(int from, int delta) {
