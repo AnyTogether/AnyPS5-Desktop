@@ -1,0 +1,1 @@
+- **Custom relinker options take `--linux-page-zero-alias` and `--rosetta-report-host-features`.** The two relinker options added with the engine's December update are accepted in a game's Advanced settings, as on the Mac launcher.

@@ -184,6 +184,8 @@ abstract final class RelinkerOptions {
     '--trap-sdk-syscall-stubs',
     '--lazy-binding',
     '--function-symbol-roots',
+    '--linux-page-zero-alias',
+    '--rosetta-report-host-features',
   };
 
   /// The unused-import filter levels, written without dashes.
