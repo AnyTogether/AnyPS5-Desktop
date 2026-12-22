@@ -565,7 +565,7 @@ class Preferences {
     if (retroEmulators.isNotEmpty) 'retroEmulators': retroEmulators,
     if (showRetroFolders) 'showRetroFolders': true,
     if (retroHostPs1) 'retroHostPs1': true,
-    if (retroHostPs1SetUp case final setUp?) 'retroHostPs1SetUp': setUp,
+    'retroHostPs1SetUp': ?retroHostPs1SetUp,
     if (retroHostPs2) 'retroHostPs2': true,
     if (retroHostPs3) 'retroHostPs3': true,
     if (retroHostVolume != 100) 'retroHostVolume': retroHostVolume,
