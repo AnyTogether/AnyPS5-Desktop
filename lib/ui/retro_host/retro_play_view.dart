@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/game_library.dart';
 import '../app_model.dart';
 import '../components.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'retro_host_game_view.dart';
 
-/// A PS1 or PS2 game playing in the launcher's window through the emulator host: its picture over the
+/// A PS1, PS2 or PS3 game playing in the launcher's window through the emulator host: its picture over the
 /// whole window, the loading screen while it starts, and its error screen when it stopped on one.
 class RetroPlayView extends StatelessWidget {
   const RetroPlayView({super.key, required this.model, required this.play});
@@ -34,8 +35,9 @@ class RetroPlayView extends StatelessWidget {
                 text: T.text(problem),
                 accent: model.accentChoice.color,
                 action: T.text('retroHostBack'),
-                optionsAction: switch (retroBiosFolderOf(problem)) {
-                  final folder? => T.text(folder),
+                optionsAction: switch (retroBiosNeeded(problem)) {
+                  RetroPlatform.ps3 => T.text('retroHostPs3Firmware'),
+                  final platform? => T.format('emulatorBios', [platform.console]),
                   null => null,
                 },
               )
@@ -44,7 +46,7 @@ class RetroPlayView extends StatelessWidget {
                 key: const ValueKey('retro-loading'),
                 name: play.game.name,
                 icon: play.game.icon,
-                text: retroLoadingText(status),
+                text: retroLoadingText(status, console: play.console),
                 accent: model.accentChoice.color,
                 progress: status?.progressPercent == null ? null : status!.progressPercent! / 100,
                 working: true,

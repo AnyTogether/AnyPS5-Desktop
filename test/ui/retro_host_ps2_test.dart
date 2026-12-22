@@ -31,7 +31,7 @@ void main() {
   late Ps1Launcher launcher;
   tearDown(() => launcher.dispose());
 
-  PanelRow? row(String id) => launcher.emulatorSettings().rows.where((row) => row.id == id).firstOrNull;
+  PanelRow? row(String id) => launcher.emulatorPage(RetroPlatform.ps2).where((row) => row.id == id).firstOrNull;
 
   Future<void> startPs2(RetroStatus status) async {
     final playing = launcher.model.play(launcher.ps2Game);
@@ -46,9 +46,7 @@ void main() {
     launcher = Ps1Launcher(ps2: false);
     final model = launcher.model..setRetroHostPs2(true);
     expect(model.retroHostInstall!.ps2Core, isNull);
-    final ids = launcher.emulatorSettings().rows.map((row) => row.id).toList();
-    expect(ids, contains('retro-host-ps1'));
-    expect(ids.where((id) => id.startsWith('retro-host-ps2')), isEmpty);
+    expect(launcher.emulatorPage(RetroPlatform.ps2).map((row) => row.id), ['retro-ps2']);
     expect(model.playsInHost(RetroPlatform.ps2), isFalse);
   });
 
@@ -65,7 +63,7 @@ void main() {
     expect(listed(), isFalse);
   });
 
-  test('with LRPS2 beside the host: off until turned on, then the PS2 BIOS folder, opened where LRPS2 looks', () {
+  test('with LRPS2 beside the host: off until turned on, then its BIOS is asked for', () {
     launcher = Ps1Launcher(ps2: true);
     final model = launcher.model;
     expect(
@@ -74,23 +72,15 @@ void main() {
     );
     expect(model.preferences.retroHostPs2, isFalse);
     expect(model.playsInHost(RetroPlatform.ps2), isFalse);
-    final ids = launcher.emulatorSettings().rows.map((row) => row.id).toList();
-    expect(ids, containsAllInOrder(['retro-host-ps1', 'retro-host-ps2']));
-    expect(ids, isNot(contains('retro-host-ps2-bios')));
-    expect(row('retro-host-ps2')!.kind, isA<ToggleRow>());
-
-    model.setRetroHostPs2(true);
+    expect((row('emulator-choice')!.kind as ChoiceRow).selected, 1);
+    (row('emulator-choice')!.kind as ChoiceRow).set(0);
     expect(model.playsInHost(RetroPlatform.ps2), isTrue);
     expect(model.playsInHost(RetroPlatform.ps1), isFalse, reason: 'each console has its own setting');
     expect(model.preferences.toJson()['retroHostPs2'], isTrue);
     expect(Preferences.fromJson(model.preferences.toJson()).retroHostPs2, isTrue);
-    final bios = row('retro-host-ps2-bios')!;
-    expect((bios.title, bios.detail), (T.text('retroHostPs2BiosFolder'), T.text('retroHostPs2BiosFolderDetail')));
-    (bios.kind as ActionRow).run();
-    final folder = p.join(model.paths.retroSystem, 'pcsx2', 'bios');
-    expect(model.paths.retroPs2Bios, folder);
-    expect(launcher.fixture.folders, [folder]);
-    expect(Directory(folder).existsSync(), isTrue, reason: 'made for the player to put the BIOS in');
+    final bios = row('emulator-bios')!;
+    expect((bios.title, bios.detail), ('PS2 BIOS', T.text('emulatorBiosMissing')));
+    expect(model.paths.retroPs2Bios, p.join(model.paths.retroSystem, 'pcsx2', 'bios'));
   });
 
   test("a PS2 disc starts on LRPS2 with console ps2, its own memory cards and LRPS2's options only", () async {
@@ -116,15 +106,15 @@ void main() {
     }, reason: 'sharper textures start on');
   });
 
-  test("the real LRPS2's missing BIOS: the PS2 words, and the options key opens the PS2 BIOS folder", () async {
+  test("the real LRPS2's missing BIOS: the PS2 words, and the options key asks for the file", () async {
     launcher = Ps1Launcher(ps2: true);
     final model = launcher.model..setRetroHostPs2(true);
     await startPs2(recording.lastStatus('lrps2-not-a-bios'));
     expect(launcher.play.host.phase, RetroHostGamePhase.ended);
     expect(launcher.play.problem, retroHostPs2BiosProblem);
-    expect(T.text(launcher.play.problem!), contains(T.text('retroHostPs2BiosFolder')));
+    expect(T.text(launcher.play.problem!), contains('Settings › Emulators › PS2'));
+    expect(retroBiosNeeded(launcher.play.problem), RetroPlatform.ps2);
     model.handle(Command.options);
-    expect(launcher.fixture.folders, [model.paths.retroPs2Bios]);
     expect(model.retroPlay, isNotNull, reason: 'the error screen stays');
   });
 
@@ -279,13 +269,12 @@ void main() {
   });
 
   group('the signed release', () {
-    test('1.0.0, without an LRPS2 package, shows no PS2 rows, and is checked for SwanStation alone', () async {
+    test('1.0.0, without an LRPS2 package, is checked for SwanStation alone, and PS2 can still be set up', () async {
       launcher = await Ps1Launcher.withRelease(ps2: false);
       final model = launcher.model..setRetroHostPs2(true);
       expect(model.retroHostInstall!.ps2Core, isNull);
-      expect(row('retro-host-ps2-download'), isNull, reason: 'its release has no PS2 emulator to add');
-      expect(row('retro-host-ps2'), isNull);
-      expect(row('retro-host-ps2-bios'), isNull);
+      expect(row('retro-host-ps2-download')!.title, T.text('retroHostPs2Download'));
+      expect(row('retro-host-ps2-remove'), isNull);
       final checked = await model.retroHostDownload.store.check();
       addTearDown(checked.release);
       expect(checked.ps2Core, isNull);
@@ -297,7 +286,6 @@ void main() {
       final install = model.retroHostInstall!;
       expect(install.checked, isTrue);
       expect(install.ps2Core, p.join(p.dirname(install.host), RetroHostSystem.current!.ps2Core));
-      expect(row('retro-host-ps2')!.kind, isA<ToggleRow>());
       expect(row('retro-host-ps2-download')!.title, T.format('retroHostPs2Installed', ['1.1.0']));
       expect(row('retro-host-ps2-remove')!.kind, isA<ActionRow>());
       model.closeOverlay();
@@ -323,18 +311,18 @@ void main() {
       expect(model.toast, T.text('retroHostCheckFailed'));
     });
 
-    test('one whose LRPS2 package is not added offers it beside the host, and shows no other PS2 row', () async {
+    test('one whose LRPS2 package is not added offers it on the PS2 page alone', () async {
       launcher = await Ps1Launcher.withRelease(ps2: true, addPs2: false);
-      final model = launcher.model..setRetroHostPs2(true);
-      expect(model.retroHostInstall!.ps2Core, isNull);
-      final ids = launcher.emulatorSettings().rows.map((row) => row.id).toList();
-      expect(ids.indexOf('retro-host-ps2-download'), ids.indexOf('retro-host-download') + 1);
+      final model = launcher.model;
       final offer = row('retro-host-ps2-download')!;
       expect((offer.title, offer.detail), (T.text('retroHostPs2Download'), T.text('retroHostPs2DownloadDetail')));
       expect(offer.kind, isA<ActionRow>());
-      for (final id in ['retro-host-ps2', 'retro-host-ps2-bios', 'retro-host-ps2-remove']) {
-        expect(row(id), isNull, reason: id);
-      }
+      expect(launcher.emulatorPage(RetroPlatform.ps2).map((row) => row.id), [
+        'retro-host-ps2-download',
+        'emulator-bios',
+        'retro-ps2',
+      ]);
+      expect(launcher.emulatorPage(RetroPlatform.ps1).where((row) => row.title.contains('PS2')), isEmpty);
       expect(model.playsInHost(RetroPlatform.ps2), isFalse);
     });
 
@@ -355,7 +343,7 @@ void main() {
         for (final (folder, name) in [
           (model.paths.retroPs2Bios, 'kept-bios.bin'),
           (model.paths.retroPs2Saves, 'kept-card.ps2'),
-          (model.paths.retroStates('Cue Racer', ps2: true), 'kept.state'),
+          (model.paths.retroStates('Cue Racer', console: RetroConsole.ps2), 'kept.state'),
         ])
           File(p.join(folder, name))
             ..createSync(recursive: true)
@@ -368,51 +356,178 @@ void main() {
         }
       }
 
-      test('the PS2 emulator is added on its own, moves with the host, and goes with a release without it', () async {
+      test(
+        'the PS2 emulator is added on its own, moves with the host, and keeps it from a release without it',
+        () async {
+          github.releases.add(retroHostFixtureRelease(ps2: true));
+          launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api)..addPs2CueSheet('Cue Racer');
+          final model = launcher.model;
+          expect(row('retro-host-ps2-download'), isNotNull, reason: 'offered with no host yet');
+
+          await model.retroHostDownload.download();
+          expect(model.toast, T.format('retroHostReady', ['1.1.0']));
+          expect(fetchedSince(0).where((name) => name.contains('lrps2')), isEmpty, reason: 'never downloaded unasked');
+          expect(model.retroHostInstall!.ps2Core, isNull);
+          expect(launcher.lists('Cue Racer'), isFalse);
+
+          var seen = github.downloads.length;
+          await model.retroHostDownload.ps2.add();
+          expect(model.toast, T.format('retroHostPs2Ready', ['1.1.0']));
+          expect(fetchedSince(seen).where((name) => name.startsWith('anyps5-')), [
+            'anyps5-retro-host-1.1.0-$system-lrps2.files',
+            'anyps5-retro-host-1.1.0-$system-lrps2.zip',
+          ]);
+          expect(model.preferences.retroHostPs2, isTrue, reason: 'the first PS2 emulator turns its games on');
+          expect(model.playsInHost(RetroPlatform.ps2), isTrue);
+          expect(launcher.lists('Cue Racer'), isTrue, reason: 'scanned again once the host gained LRPS2');
+          expect(row('retro-host-ps2-download')!.detail, T.text('retroHostInstalledDetail'));
+          expect(row('retro-host-ps2-remove'), isNotNull);
+
+          github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.1.1', ps2: true));
+          seen = github.downloads.length;
+          await model.retroHostDownload.download();
+          expect(model.toast, T.format('retroHostReady', ['1.1.1']));
+          expect(fetchedSince(seen), contains('anyps5-retro-host-1.1.1-$system-lrps2.zip'));
+          expect(model.retroHostDownload.installedCores, {RetroHostCorePackage.lrps2});
+          expect(row('retro-host-ps2-download')!.title, T.format('retroHostPs2Installed', ['1.1.1']));
+          (await model.retroHostDownload.store.check()).release();
+
+          final kept = keptFiles(model);
+          github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.2.0'));
+          seen = github.downloads.length;
+          await model.retroHostDownload.download();
+          expect(model.toast, T.format('retroHostUpToDate', ['1.1.1']), reason: 'an update would remove PS2');
+          expect(fetchedSince(seen), isEmpty);
+          expectKept(kept);
+          expect(model.retroHostInstall!.ps2Core, isNotNull);
+          expect(model.playsInHost(RetroPlatform.ps2), isTrue);
+          expect(launcher.lists('Cue Racer'), isTrue);
+        },
+      );
+
+      /// [platform]'s emulator on the computer (DuckStation, PCSX2), chosen in its page.
+      String chooseEmulator(AppModel model, RetroPlatform platform) {
+        final program = File(p.join(model.paths.retroHost, '..', 'emulators', '${platform.name}.exe'))
+          ..createSync(recursive: true);
+        return model.preferences.retroEmulators[platform.name] = p.normalize(program.absolute.path);
+      }
+
+      test(
+        'with DuckStation chosen, PS2 set up alone offers the PS1 emulator still, and takes the host away',
+        () async {
+          github.releases.add(retroHostFixtureRelease(ps2: true));
+          launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+          final model = launcher.model;
+          chooseEmulator(model, RetroPlatform.ps1);
+          await model.retroHostDownload.ps2.add();
+          final ps1 = launcher.emulatorPage(RetroPlatform.ps1);
+          expect(ps1.first.title, T.text('retroHostDownload'));
+          expect(ps1.map((row) => row.id), isNot(anyOf(contains('retro-host-remove'), contains('emulator-choice'))));
+          expect(model.emulatorStatus(RetroPlatform.ps1), T.format('emulatorPlaysIn', ['DuckStation']));
+
+          final old = Directory('${model.retroHostDownload.store.folder.path}.old')..createSync(recursive: true);
+          await model.retroHostDownload.ps2.remove();
+          expect(model.toast, T.text('retroHostPs2Removed'));
+          expect(model.retroHostDownload.store.folder.existsSync(), isFalse, reason: 'PS1 plays in DuckStation');
+          expect(old.existsSync(), isFalse, reason: 'an older host left by an update would come back');
+          model.retroHostDownload.lookAgain();
+          expect(model.retroHostInstall, isNull);
+        },
+      );
+
+      test('with DuckStation chosen, removing PS1 shows it removed while PS2 keeps the host', () async {
         github.releases.add(retroHostFixtureRelease(ps2: true));
-        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api)..addPs2CueSheet('Cue Racer');
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
         final model = launcher.model;
-        expect(row('retro-host-ps2-download'), isNull, reason: 'no host yet');
-
-        await model.retroHostDownload.download();
-        expect(model.toast, T.format('retroHostReady', ['1.1.0']));
-        expect(fetchedSince(0).where((name) => name.contains('lrps2')), isEmpty, reason: 'never downloaded unasked');
-        expect(model.retroHostInstall!.ps2Core, isNull);
-        expect(launcher.lists('Cue Racer'), isFalse);
-
-        var seen = github.downloads.length;
+        chooseEmulator(model, RetroPlatform.ps1);
         await model.retroHostDownload.ps2.add();
-        expect(model.toast, T.format('retroHostPs2Ready', ['1.1.0']));
-        expect(fetchedSince(seen).where((name) => name.startsWith('anyps5-')), [
-          'anyps5-retro-host-1.1.0-$system-lrps2.files',
-          'anyps5-retro-host-1.1.0-$system-lrps2.zip',
-        ]);
-        expect(model.preferences.retroHostPs2, isTrue, reason: 'the first PS2 emulator turns its games on');
+        await model.retroHostDownload.setUp();
+        var ps1 = launcher.emulatorPage(RetroPlatform.ps1);
+        expect(ps1.first.title, T.format('retroHostInstalled', ['1.1.0']));
+        expect(ps1.map((row) => row.id), containsAll(['emulator-choice', 'retro-host-remove']));
+
+        await model.retroHostDownload.remove();
+        expect(model.toast, T.text('retroHostRemoved'));
+        ps1 = launcher.emulatorPage(RetroPlatform.ps1);
+        expect(ps1.first.title, T.text('retroHostDownload'));
+        expect(ps1.map((row) => row.id), isNot(anyOf(contains('retro-host-remove'), contains('emulator-choice'))));
         expect(model.playsInHost(RetroPlatform.ps2), isTrue);
-        expect(launcher.lists('Cue Racer'), isTrue, reason: 'scanned again once the host gained LRPS2');
-        expect(row('retro-host-ps2-download')!.detail, T.text('retroHostPs2InstalledDetail'));
-        for (final id in ['retro-host-ps2', 'retro-host-ps2-bios', 'retro-host-ps2-remove']) {
-          expect(row(id), isNotNull, reason: id);
-        }
+        expect(Preferences.fromJson(model.preferences.toJson()).retroHostPs1SetUp, isFalse, reason: 'kept as saved');
+      });
 
-        github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.1.1', ps2: true));
-        seen = github.downloads.length;
-        await model.retroHostDownload.download();
-        expect(model.toast, T.format('retroHostReady', ['1.1.1']));
-        expect(fetchedSince(seen), contains('anyps5-retro-host-1.1.1-$system-lrps2.zip'));
-        expect(model.retroHostDownload.installedCores, {RetroHostCorePackage.lrps2});
-        expect(row('retro-host-ps2-download')!.title, T.format('retroHostPs2Installed', ['1.1.1']));
+      test('Remove pressed on the last row leaves the focus on a row that takes the presses', () async {
+        github.releases.add(retroHostFixtureRelease(ps2: true));
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+        final model = launcher.model;
+        chooseEmulator(model, RetroPlatform.ps2);
+        await model.retroHostDownload.ps2.add();
+        var rows = launcher.emulatorPage(RetroPlatform.ps2);
+        model.panelRow = rows.indexWhere((row) => row.id == 'retro-host-ps2-remove');
+        expect(model.panelRow, rows.length - 1);
+        model.handle(Command.select);
+        await until(() => model.toast == T.text('retroHostPs2Removed'), const Duration(seconds: 10));
+        rows = model.panelCategories().single.rows;
+        expect(model.panelRow, lessThan(rows.length));
+        expect(rows[model.panelRow].focusable, isTrue);
+        final last = model.panelRow;
+        model.handle(Command.up);
+        expect(model.panelRow, isNot(last), reason: 'Up moves again');
+      });
+
+      test('PS2 is set up alone: nothing of PS1 is turned on or spoken of, and removing it leaves nothing', () async {
+        github.releases.add(retroHostFixtureRelease(ps2: true));
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+        final model = launcher.model;
+        expect(model.emulatorStatus(RetroPlatform.ps2), T.text('emulatorNotSetUp'));
+
+        final adding = model.retroHostDownload.ps2.add();
+        expect(model.emulatorStatus(RetroPlatform.ps2), startsWith('Downloading the PS2 emulator'));
+        expect(model.emulatorStatus(RetroPlatform.ps1), T.text('emulatorNotSetUp'));
+        expect(row('retro-host-ps2-download')!.title, startsWith('Downloading the PS2 emulator'));
+        await adding;
+        expect(model.toast, T.format('retroHostPs2Ready', ['1.1.0']));
+        expect((model.preferences.retroHostPs1, model.preferences.retroHostPs2), (false, true));
+        expect(model.playsInHost(RetroPlatform.ps2), isTrue);
+        expect(model.playsInHost(RetroPlatform.ps1), isFalse);
+        expect(model.emulatorStatus(RetroPlatform.ps2), T.format('emulatorNeedsBios', ['PS2']));
+        expect(model.emulatorStatus(RetroPlatform.ps1), T.text('emulatorNotSetUp'));
+        final ps1 = launcher.emulatorPage(RetroPlatform.ps1);
+        expect(ps1.first.title, T.text('retroHostDownload'));
+        expect(ps1.map((row) => row.id), isNot(contains('retro-host-remove')));
+
+        await model.retroHostDownload.ps2.remove();
+        expect(model.toast, T.text('retroHostPs2Removed'));
+        expect(model.retroHostDownload.store.folder.existsSync(), isFalse, reason: 'no console uses the host');
+        expect(model.emulatorStatus(RetroPlatform.ps2), T.text('emulatorNotSetUp'));
+      });
+
+      test('PS1 set up after PS2 downloads nothing more, and removing PS1 leaves PS2 playing', () async {
+        github.releases.add(retroHostFixtureRelease(ps2: true));
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+        final model = launcher.model;
+        await model.retroHostDownload.ps2.add();
+        final seen = github.requests.length;
+        await model.retroHostDownload.setUp();
+        expect(model.toast, T.format('retroHostReady', ['1.1.0']));
+        expect(github.requests, hasLength(seen));
+        expect(model.playsInHost(RetroPlatform.ps1), isTrue);
+
+        await model.retroHostDownload.remove();
+        expect(model.toast, T.text('retroHostRemoved'));
+        expect(model.playsInHost(RetroPlatform.ps1), isFalse);
+        expect(model.playsInHost(RetroPlatform.ps2), isTrue);
         (await model.retroHostDownload.store.check()).release();
+      });
 
-        final kept = keptFiles(model);
-        github.releases.insert(0, retroHostFixtureRelease(tag: 'v1.2.0'));
-        await model.retroHostDownload.download();
-        expect(model.toast, T.format('retroHostPs2Dropped', ['1.2.0']), reason: 'the player is told why');
-        expectKept(kept);
-        expect(model.retroHostInstall!.ps2Core, isNull);
-        expect(row('retro-host-ps2-download'), isNull, reason: 'the new release has no PS2 emulator');
-        expect(model.preferences.retroHostPs2, isTrue, reason: 'the setting is kept for a later host');
-        expect(launcher.lists('Cue Racer'), isFalse, reason: 'scanned again once the host lost LRPS2');
+      test('a newest release without the PS2 emulator installs nothing for PS2, and says so on its page', () async {
+        github.releases.add(retroHostFixtureRelease());
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+        final model = launcher.model;
+        await model.retroHostDownload.ps2.add();
+        expect(model.toast, T.text('retroHostPs2NotYet'));
+        expect(row('retro-host-ps2-download')!.detail, T.text('retroHostPs2NotYet'));
+        expect(model.retroHostInstall, isNull);
+        expect(launcher.emulatorPage(RetroPlatform.ps1).first.detail, T.text('retroHostDownloadDetail'));
       });
 
       test('the PS2 emulator is removed again, and PS1 games still play', () async {
@@ -433,9 +548,7 @@ void main() {
         expectKept(kept);
         expect(model.retroHostInstall!.ps2Core, isNull);
         expect(launcher.lists('Cue Racer'), isFalse);
-        for (final id in ['retro-host-ps2', 'retro-host-ps2-bios', 'retro-host-ps2-remove']) {
-          expect(row(id), isNull, reason: id);
-        }
+        expect(row('retro-host-ps2-remove'), isNull);
         expect(row('retro-host-ps2-download')!.title, T.text('retroHostPs2Download'), reason: 'offered again');
 
         model.closeOverlay();

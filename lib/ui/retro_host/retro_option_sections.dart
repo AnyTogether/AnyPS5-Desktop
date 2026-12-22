@@ -1,4 +1,5 @@
 import '../../core/retro_host/retro_graphics.dart';
+import '../../core/retro_host/retro_host_protocol.dart';
 import '../../core/retro_host/retro_resolution.dart';
 
 /// Where a SwanStation option is shown. The host lists every option SwanStation lets the player
@@ -55,7 +56,10 @@ enum RetroOptionSection {
 /// - LRPS2's other video options, its EE and VU options, its game patch hints but the widescreen
 ///   patch, and its manual hardware fixes ("HW Hacks", which LRPS2 itself calls not recommended),
 ///   as LRPS2 c0d39a5's `libretro/libretro_core_options.h` lists them. They stay at LRPS2's
-///   defaults, which defer to its game database.
+///   defaults, which defer to its game database;
+/// - every parallel-ps3 option (`rpcs3_...`) but the few in [_ps3Shown]. It lists about eighty,
+///   most of them RPCS3's accuracy and debugging switches, which stay at their defaults: RPCS3's
+///   own game database sets the ones a game needs. One a later core adds is not shown either.
 ///
 /// Keys are `swanstation_<Group>_<Name>`; a key of another form is [RetroOptionSection.advanced], as
 /// every other LRPS2 option of a PS2 game is (`pcsx2_...`: its BIOS, fast boot, disc speed and the
@@ -63,6 +67,7 @@ enum RetroOptionSection {
 RetroOptionSection? retroOptionSection(String key) {
   const prefix = 'swanstation_';
   if (key == retroResolutionKeyPs2 || retroGraphicsKeys.contains(key)) return RetroOptionSection.graphics;
+  if (key.startsWith(_ps3)) return _ps3Shown[key];
   if (key.startsWith(_ps2Vr) || key.startsWith(_ps2Parallel) || _ps2Hidden.contains(key)) return null;
   if (!key.startsWith(prefix)) return RetroOptionSection.advanced;
   final name = key.substring(prefix.length);
@@ -78,6 +83,19 @@ RetroOptionSection? retroOptionSection(String key) {
   return RetroOptionSection.advanced;
 }
 
+/// The console whose core the option at [key] is ([RetroConsole]): LRPS2's are `pcsx2_...` and
+/// parallel-ps3's `rpcs3_...`; every other is SwanStation's.
+String retroOptionConsole(String key) => switch (key) {
+  _ when key.startsWith('pcsx2_') => RetroConsole.ps2,
+  _ when key.startsWith(_ps3) => RetroConsole.ps3,
+  _ => RetroConsole.ps1,
+};
+
+/// Whether the option at [key] takes effect only when the game starts again though the host does
+/// not list it with `restart`: parallel-ps3 says so, where it does, only in words the host does not
+/// pass on (anyps5-retro-host docs/ps3.md "Not done yet"), so every PS3 option shown says it.
+bool retroOptionNeedsRestart(String key) => key.startsWith(_ps3);
+
 /// Whether the option at [key] is shown somewhere, so a value kept for it is sent to the host.
 bool retroOptionShown(String key) => retroOptionSection(key) != null;
 
@@ -85,34 +103,34 @@ bool retroOptionShown(String key) => retroOptionSection(key) != null;
 /// option is kept back, since the player cannot see or change it, but for the console's internal
 /// resolution and the options the Graphics rows set ([retroGraphicsKeys]). A value kept for an
 /// option that is not shown is not sent either, also one an older launcher kept while it showed
-/// the option (LRPS2's stereo, a hardware fix). The two cores' options share one list of values
-/// the player chose, so LRPS2's (`pcsx2_...`) go to a [ps2] game only and every other to a PS1
-/// game only. A PS2 internal resolution still goes only to a host that limits it
+/// the option (LRPS2's stereo, a hardware fix). The cores' options share one list of values
+/// the player chose, so each goes only to a game of its own core's [console]
+/// ([retroOptionConsole]). A PS2 internal resolution still goes only to a host that limits it
 /// (`RetroHostGame.start`).
-bool retroOptionSent(String key, {bool ps2 = false}) {
-  if (key.startsWith('pcsx2_') != ps2) return false;
-  if (key == retroResolutionKey(ps2: ps2) || retroGraphicsKeys.contains(key)) return true;
+bool retroOptionSent(String key, {String console = RetroConsole.ps1}) {
+  if (retroOptionConsole(key) != console) return false;
+  if (key == retroResolutionKeyPs1 || key == retroResolutionKeyPs2 || retroGraphicsKeys.contains(key)) return true;
   final section = retroOptionSection(key);
   return section != null && section != RetroOptionSection.graphics;
 }
 
-/// The core options a game of [ps2]'s console starts with: the values the player kept for every
+/// The core options a game of [console] starts with: the values the player kept for every
 /// game ([kept]) and for this game ([game]) that are sent ([retroOptionSent]), over the Graphics
 /// defaults for the settings the player did not choose ([retroGraphicsDefaults]). An option kept
 /// per game ([retroGraphicsPerGameKeys]) comes from [game] only, so a value kept for every game
 /// (by an older launcher) is not sent.
 Map<String, String> retroStartOptions(
   Map<String, String> kept, {
-  required bool ps2,
+  required String console,
   Map<String, String> game = const {},
 }) {
   final sent = {
     for (final MapEntry(:key, :value) in kept.entries)
-      if (!retroGraphicsPerGameKeys.contains(key) && retroOptionSent(key, ps2: ps2)) key: value,
+      if (!retroGraphicsPerGameKeys.contains(key) && retroOptionSent(key, console: console)) key: value,
     for (final MapEntry(:key, :value) in game.entries)
-      if (retroGraphicsPerGameKeys.contains(key) && retroOptionSent(key, ps2: ps2)) key: value,
+      if (retroGraphicsPerGameKeys.contains(key) && retroOptionSent(key, console: console)) key: value,
   };
-  return {...retroGraphicsDefaults(sent, ps2: ps2), ...sent};
+  return {...retroGraphicsDefaults(sent, console: console), ...sent};
 }
 
 /// An option's title without SwanStation's own " (Restart)": the menu says that under every option
@@ -203,6 +221,17 @@ const _ps2Hidden = {
   'pcsx2_merge_sprite',
   'pcsx2_unscaled_palette_draw',
   'pcsx2_force_sprite_position',
+};
+
+const _ps3 = 'rpcs3_';
+
+const _ps3Shown = {
+  'rpcs3_language': RetroOptionSection.console,
+  'rpcs3_license_area': RetroOptionSection.console,
+  'rpcs3_enter_button': RetroOptionSection.console,
+  'rpcs3_write_color_buffers': RetroOptionSection.advanced,
+  'rpcs3_shader_mode': RetroOptionSection.advanced,
+  'rpcs3_spu_block_size': RetroOptionSection.advanced,
 };
 
 const _console = {'CDROM_RegionCheck', 'CDROM_ReadSpeedup', 'CDROM_SeekSpeedup', 'CPU_Overclock'};

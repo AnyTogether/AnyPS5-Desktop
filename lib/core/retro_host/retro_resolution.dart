@@ -65,14 +65,15 @@ class RetroResolutionChoice {
   /// The choice [status] allows, or null when the menu offers none: no status yet, the host draws
   /// without the GPU (`hardware` false, when it does not limit the value), the core lists no
   /// internal resolution, or it is a PS2 game's and the host does not limit it ([limitsPs2]
-  /// false, the host's `ps2ResolutionLimits`). The console is the status's own (`console`, which
+  /// false, the host's `ps2ResolutionLimits`). A PS3 game has none: the host passes parallel-ps3's
+  /// resolution scale on as given and limits nothing (anyps5-retro-host docs/ps3.md). The console is the status's own (`console`, which
   /// only a host with `ps2` sends).
   ///
   /// The values are those the launcher offers that the host lists, in the host's order, and the
   /// value chosen even when the launcher does not offer it, so the row always shows what the game
   /// has.
   static RetroResolutionChoice? of(RetroStatus? status, {required bool limitsPs2}) {
-    if (status == null || !status.hardware) return null;
+    if (status == null || !status.hardware || status.console == RetroConsole.ps3) return null;
     final ps2 = status.console == RetroConsole.ps2;
     if (ps2 && !limitsPs2) return null;
     final option = status.options[retroResolutionKey(ps2: ps2)];

@@ -1,6 +1,7 @@
+import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_protocol.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_session.dart';
-import 'package:anyps5_desktop/ui/app_model.dart' show retroBiosFolderOf, retroHostErrorKey;
+import 'package:anyps5_desktop/ui/app_model.dart' show retroBiosNeeded, retroHostErrorKey;
 import 'package:anyps5_desktop/ui/retro_host/retro_option_sections.dart';
 import 'package:test/test.dart';
 
@@ -27,9 +28,9 @@ void main() {
       expect(ended.errorCode, RetroErrorCode.bios, reason: scenario);
       expect(ended.error, 'No PS2 BIOS was found.', reason: scenario);
       expect(ended.console, RetroConsole.ps2, reason: scenario);
-      expect(retroHostErrorKey(ended.errorCode, ps2: true), 'retroHostPs2BiosDetail', reason: scenario);
+      expect(retroHostErrorKey(ended.errorCode, console: RetroConsole.ps2), 'retroHostPs2BiosDetail', reason: scenario);
       expect(retroHostErrorKey(ended.errorCode), 'retroHostBiosDetail', reason: "a PS1 game's words stay");
-      expect(retroBiosFolderOf(retroHostErrorKey(ended.errorCode, ps2: true)), 'retroHostPs2BiosFolder');
+      expect(retroBiosNeeded(retroHostErrorKey(ended.errorCode, console: RetroConsole.ps2)), RetroPlatform.ps2);
     }
   });
 
@@ -103,18 +104,18 @@ void main() {
       final section = retroOptionSection(key);
       expect(retroOptionSent(key), isFalse, reason: '$key is no PS1 option');
       expect(
-        retroOptionSent(key, ps2: true),
+        retroOptionSent(key, console: RetroConsole.ps2),
         section == RetroOptionSection.advanced || section == RetroOptionSection.graphics,
         reason: '$key: a kept value goes only to an option the menu shows',
       );
     }
     expect(
-      retroOptionSent('pcsx2_upscale_multiplier', ps2: true),
+      retroOptionSent('pcsx2_upscale_multiplier', console: RetroConsole.ps2),
       isTrue,
       reason: 'the menu offers it; RetroHostGame keeps it from a host without ps2ResolutionLimits',
     );
     expect(retroOptionSent('pcsx2_upscale_multiplier'), isFalse, reason: 'no PS1 option');
-    expect(retroOptionSent('swanstation_Console_Region', ps2: true), isFalse);
+    expect(retroOptionSent('swanstation_Console_Region', console: RetroConsole.ps2), isFalse);
     expect(retroOptionSent('swanstation_Console_Region'), isTrue);
   });
 

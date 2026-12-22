@@ -39,7 +39,7 @@ void main() {
 
   /// The game's states folder, as the launcher keeps it.
   String statesOf(Game game, {bool ps2 = false}) =>
-      p.normalize(launcher.model.paths.retroStates(game.titleId, ps2: ps2));
+      p.normalize(launcher.model.paths.retroStates(game.titleId, console: ps2 ? RetroConsole.ps2 : RetroConsole.ps1));
   RetroStateFolder folder({bool ps2 = false}) => RetroStateFolder(
     folder: statesOf(ps2 ? launcher.ps2Game : launcher.game, ps2: ps2),
     disc: ps2 ? launcher.ps2Disc! : launcher.disc,

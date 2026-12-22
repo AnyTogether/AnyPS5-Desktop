@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/game_process.dart';
@@ -14,25 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/fake_process.dart';
+import '../support/ps3_disc.dart';
 import '../support/ui_support.dart';
-
-void _writePs3Title(String folder) {
-  const key = 'TITLE_ID\x00';
-  const value = 'BLUS01234\x00';
-  const keyStart = 36;
-  const valueStart = keyStart + key.length;
-  final bytes = ByteData(valueStart + value.length)
-    ..setUint32(0, 0x00505346)
-    ..setUint32(8, keyStart, Endian.little)
-    ..setUint32(12, valueStart, Endian.little)
-    ..setUint32(16, 1, Endian.little)
-    ..setUint16(22, 0x0204, Endian.little)
-    ..setUint32(24, value.length, Endian.little);
-  final data = bytes.buffer.asUint8List();
-  data.setRange(keyStart, valueStart, key.codeUnits);
-  data.setRange(valueStart, data.length, value.codeUnits);
-  File(p.join(folder, 'PS3_GAME', 'PARAM.SFO')).writeAsBytesSync(data);
-}
 
 void main() {
   for (final (platform, relativeDisc) in [
@@ -59,7 +41,7 @@ void main() {
       var boot = disc;
       if (platform == RetroPlatform.ps3) {
         boot = File(p.join(folder.path, 'PS3_GAME', 'USRDIR', 'EBOOT.BIN'))..createSync(recursive: true);
-        _writePs3Title(folder.path);
+        writePs3Title(folder.path);
       } else {
         File(p.join(folder.path, 'retro.json')).writeAsStringSync(
           jsonEncode({'platform': platform.name, 'titleId': 'TEST12345', 'name': 'Retro game', 'disc': relativeDisc}),
@@ -225,7 +207,7 @@ void main() {
     expect(model.toast, 'Could not open the emulator file picker');
   });
 
-  testWidgets('a console folder groups games only when its emulator is configured', (tester) async {
+  testWidgets('a console folder groups its games, whether its emulator is set up yet or not', (tester) async {
     final fixture = makeFixture(system: HostSystem.windows);
     final model = fixture.model;
     addTearDown(() {
@@ -246,10 +228,6 @@ void main() {
     }
     model.setRetroLibrary(true);
     model.setShowRetroFolders(true);
-    expect(model.homeTiles.map((tile) => tile.folder), everyElement(isNull));
-
-    final program = File(p.join(fixture.temp.path, 'pcsx2.exe'))..createSync();
-    model.preferences.retroEmulators['ps2'] = program.path;
     expect(model.homeTiles.last.folder, RetroPlatform.ps2);
     model.selectHomeTile(model.homeTiles.length - 1);
     expect(model.homePreviewGame, isNull);

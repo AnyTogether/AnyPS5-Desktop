@@ -82,6 +82,8 @@ class RecordingSession implements RetroHostSession {
   Future<RetroHostEnd> get ended => client.ended;
   @override
   bool get canPlayPs2 => client.canPlayPs2;
+  @override
+  bool get canPlayPs3 => client.canPlayPs3;
 
   @override
   bool get canSaveStates => client.canSaveStates;
