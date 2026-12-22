@@ -292,6 +292,18 @@ class RetroHostStore {
     }
   }
 
+  /// Deletes the installed host, and everything beside it, and first the one an update left in
+  /// `host.old`, which [RetroHostRelease.restore] would otherwise put back. Stop the host first.
+  void remove() {
+    try {
+      final old = Directory('${folder.path}.old');
+      if (old.existsSync()) old.deleteSync(recursive: true);
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+    } on FileSystemException catch (failure) {
+      throw ToolkitFailure(ToolkitFailureKind.badLayout, failure.osError?.message ?? failure.message);
+    }
+  }
+
   /// Installs what [fetch] downloaded in place of the installed host, through
   /// [RetroHostRelease.install], which checks it all again from the files on disk before it
   /// unpacks, its signed version against the tag included; gives its version. Each of [cores] the
