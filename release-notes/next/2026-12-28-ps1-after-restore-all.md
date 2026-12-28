@@ -1,0 +1,1 @@
+- After Restore All in Settings › Emulators, the PS1 emulator can be turned on again from its page, without downloading it again.
