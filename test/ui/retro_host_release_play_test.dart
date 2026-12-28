@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_client.dart' show RetroHostEnd;
 import 'package:anyps5_desktop/core/retro_host/retro_host_release.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_store.dart';
@@ -23,7 +24,7 @@ void main() {
   setUp(() => HttpOverrides.global = null);
   tearDown(() => launcher.dispose());
 
-  PanelRow? row(String id) => launcher.emulatorSettings().rows.where((row) => row.id == id).firstOrNull;
+  PanelRow? row(String id) => launcher.emulatorPage(RetroPlatform.ps1).where((row) => row.id == id).firstOrNull;
 
   test('the installed release plays through its checked files, held for the host', () async {
     launcher = await Ps1Launcher.withRelease();
@@ -32,7 +33,6 @@ void main() {
     expect(install.checked, isTrue);
     expect(p.isWithin(model.paths.retroHost, install.host), isTrue, reason: "the launcher's own storage");
     expect(row('retro-host-download')!.title, T.format('retroHostInstalled', ['1.0.0']));
-    expect(row('retro-host-ps1'), isNotNull);
     expect(row('retro-host-unchecked'), isNull, reason: 'a signed host is checked');
     model.closeOverlay();
     expect(model.stateOf(launcher.game), isA<Installed>());
@@ -122,7 +122,7 @@ void main() {
       launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api);
       final model = launcher.model;
       expect(model.retroHostInstall, isNull);
-      expect(row('retro-host-ps1'), isNull);
+      expect(row('retro-host-remove'), isNull);
       final offer = row('retro-host-download')!;
       expect((offer.title, offer.detail), (T.text('retroHostDownload'), T.text('retroHostDownloadDetail')));
       expect(github.requests, isEmpty, reason: 'nothing is asked of GitHub before the player presses');
@@ -132,7 +132,7 @@ void main() {
       expect(model.retroHostInstall?.checked, isTrue);
       expect(model.preferences.retroHostPs1, isTrue, reason: 'the first host turns the setting on');
       expect(row('retro-host-download')!.title, T.format('retroHostInstalled', ['1.0.0']));
-      expect(row('retro-host-ps1'), isNotNull);
+      expect(row('retro-host-remove'), isNotNull);
 
       final asked = github.downloads.length;
       await model.retroHostDownload.download();
@@ -248,7 +248,7 @@ void main() {
       String? detail;
       void stopWhilePlacing() {
         if (!download.placing || detail != null) return;
-        detail = download.rows(uncheckedHost: false).single.detail;
+        detail = download.rows(uncheckedHost: false, setUpBefore: true).single.detail;
         download.cancel();
       }
 
@@ -301,7 +301,7 @@ void main() {
     test('an older host published again under a higher tag is not taken for an update', () async {
       github.releases.add(retroHostFixtureRelease(tag: 'v1.2.0', signedAs: '1.0.0'));
       launcher = await Ps1Launcher.withRelease(retroHostApi: github.api);
-      final model = launcher.model;
+      final model = launcher.model..setRetroHostPs1(true);
       final installed = File(model.retroHostInstall!.host).lastModifiedSync();
       await model.retroHostDownload.download();
       expect(
@@ -336,7 +336,7 @@ void main() {
     test('a debug build running ANYPS5_RETRO_HOST offers no download and says its host is unchecked', () async {
       launcher = Ps1Launcher(retroHostApi: github.api);
       expect(row('retro-host-download'), isNull);
-      expect(row('retro-host-ps1'), isNotNull);
+      expect(row('emulator-choice'), isNotNull);
       expect(row('retro-host-unchecked')?.title, T.text('retroHostUnchecked'));
       expect(launcher.model.retroHostInstall?.checked, isFalse);
     });

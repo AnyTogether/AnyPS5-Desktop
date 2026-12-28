@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_auto_resolution.dart';
@@ -21,6 +22,7 @@ import 'package:path/path.dart' as p;
 import '../support/fake_process.dart';
 import '../support/ps1_launcher.dart';
 import 'retro_host/fake_retro_host_session.dart';
+import 'retro_host/real_host_support.dart' show until;
 
 /// A clock the test moves by hand.
 class _Clock implements Stopwatch {
@@ -49,9 +51,9 @@ void main() {
     final model = launcher.model;
     expect(model.preferences.retroHostPs1, isFalse);
     expect(model.stateOf(launcher.game), isA<NeedsEmulator>());
-    final emulators = launcher.emulatorSettings();
-    expect(emulators.rows.map((row) => row.id), contains('retro-host-ps1'));
-    expect(emulators.rows.map((row) => row.id), isNot(contains('retro-host-bios')));
+    final choice = launcher.emulatorPage(RetroPlatform.ps1).singleWhere((row) => row.id == 'emulator-choice').kind;
+    expect((choice as ChoiceRow).options, [T.text('emulatorThisWindow'), 'DuckStation']);
+    expect(choice.selected, 1);
 
     model.closeOverlay();
     model.preferences.retroEmulators['ps1'] = (File(
@@ -76,8 +78,7 @@ void main() {
   test('without a host the row is not there and the setting does nothing', () async {
     launcher = Ps1Launcher(hostFound: false);
     final model = launcher.model..setRetroHostPs1(true);
-    final emulators = launcher.emulatorSettings();
-    expect(emulators.rows.map((row) => row.id), isNot(contains('retro-host-ps1')));
+    expect(launcher.emulatorPage(RetroPlatform.ps1).map((row) => row.id), ['retro-ps1']);
     expect(model.playsInHost(RetroPlatform.ps1), isFalse);
     expect(model.stateOf(launcher.game), isA<NeedsEmulator>());
   });
@@ -94,7 +95,7 @@ void main() {
         'swanstation_GPU_TextureFilter': 'Bilinear',
       });
     expect(model.stateOf(launcher.game), isA<Installed>(), reason: 'no DuckStation needed');
-    expect(launcher.emulatorSettings().rows.map((row) => row.id), contains('retro-host-bios'));
+    expect(launcher.emulatorPage(RetroPlatform.ps1).map((row) => row.id), contains('emulator-bios'));
     model.closeOverlay();
 
     final playing = model.play(launcher.game);
@@ -1242,18 +1243,55 @@ void main() {
     await pumpEventQueue();
   });
 
-  test('a game with no BIOS offers the BIOS folder on its error screen', () async {
-    launcher = Ps1Launcher();
+  test('a game with no BIOS asks for the file on its error screen, checks it and puts it in place', () async {
+    final labels = <String>[];
+    String? picked;
+    launcher = Ps1Launcher(
+      pickFile: (label, _) async {
+        labels.add(label);
+        return picked;
+      },
+    );
     final model = launcher.model..setRetroHostPs1(true);
     await launcher.start();
     launcher.session.nextStatus = fakeStatus(ended: true, errorCode: RetroErrorCode.bios);
     await launcher.play.host.refresh();
+
+    picked = (File(p.join(launcher.fixture.temp.path, 'holiday.jpg'))..writeAsBytesSync([1, 2, 3])).path;
     model.handle(Command.options);
-    expect(launcher.fixture.folders, [model.paths.retroSystem]);
+    await until(() => model.toast == 'That file is not a PS1 BIOS', const Duration(seconds: 10));
+    expect(model.ps1Bios.bios.added, isNull);
+
+    picked = (File(p.join(launcher.fixture.temp.path, 'SCPH1001.BIN'))..writeAsBytesSync(Uint8List(512 * 1024))).path;
+    model.handle(Command.options);
+    await until(() => model.toast == 'PS1 BIOS added', const Duration(seconds: 10));
+    expect(labels, ['PS1 BIOS', 'PS1 BIOS']);
+    expect(File(p.join(model.paths.retroSystem, 'SCPH1001.BIN')).existsSync(), isTrue);
+    expect(model.emulatorStatus(RetroPlatform.ps1), 'Ready to play');
     expect(model.retroPlay, isNotNull, reason: 'the error screen stays');
   });
 
-  test('another error has no folder to open', () async {
+  test("a game that has no emulator opens its console's page, and Back goes where the player was", () async {
+    launcher = Ps1Launcher(hostFound: false, ps2: true);
+    final model = launcher.model;
+    await model.play(launcher.ps2Game);
+    expect((model.overlay, model.emulatorPage), (Layer.emulator, RetroPlatform.ps2));
+    model.handle(Command.back);
+    expect(model.overlay, isNull);
+
+    model
+      ..open(Layer.settings)
+      ..selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
+    final entries = model.panelCategories()[model.panelCategory].rows;
+    expect(entries.take(3).map((row) => row.title), ['PS1', 'PS2', 'PS3']);
+    model.panelRow = 2;
+    (entries[2].kind as ActionRow).run();
+    expect((model.overlay, model.emulatorPage), (Layer.emulator, RetroPlatform.ps3));
+    model.handle(Command.back);
+    expect(model.spot, (layer: Layer.settings, category: 'emulators', row: 'emulator-ps3'));
+  });
+
+  test('another error asks for no file', () async {
     launcher = Ps1Launcher();
     final model = launcher.model..setRetroHostPs1(true);
     await launcher.start();

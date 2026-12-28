@@ -30,6 +30,7 @@ class Ps1Launcher {
     Uri? retroHostApi,
     bool ps2 = false,
     bool secondPs1 = false,
+    Future<String?> Function(String label, List<String> extensions)? pickFile,
   }) : sessions = [session ?? FakeRetroHostSession()] {
     final temp = temporaryFolder('ps1-host');
     final hostFolder = Directory(p.join(temp.path, 'host'))..createSync();
@@ -39,6 +40,7 @@ class Ps1Launcher {
     fixture = makeFixture(
       withToolkit: false,
       environment: {if (hostFound && !release) RetroHostInstall.variable: host},
+      pickFile: pickFile,
       retroHostApi: retroHostApi,
       retroHostKeys: release || retroHostApi != null ? retroHostFixtureKeys() : null,
     );
@@ -81,6 +83,7 @@ class Ps1Launcher {
     Uri? retroHostApi,
     bool ps2 = false,
     bool secondPs1 = false,
+    Future<String?> Function(String label, List<String> extensions)? pickFile,
   }) : this._(
          hostFound: hostFound,
          release: false,
@@ -88,6 +91,7 @@ class Ps1Launcher {
          retroHostApi: retroHostApi,
          ps2: ps2,
          secondPs1: secondPs1,
+         pickFile: pickFile,
        );
 
   /// A launcher whose host is the recorded signed release, installed into its storage, as a
@@ -164,10 +168,12 @@ class Ps1Launcher {
     await pumpEventQueue();
   }
 
-  /// Settings › Emulators, opened.
-  PanelCategory emulatorSettings() {
-    model.open(Layer.settings);
-    return model.panelCategories().singleWhere((category) => category.id == 'emulators');
+  /// [platform]'s page in Settings › Emulators, opened, and its rows.
+  List<PanelRow> emulatorPage(RetroPlatform platform) {
+    model
+      ..open(Layer.settings)
+      ..openEmulator(platform);
+    return model.panelCategories().single.rows;
   }
 
   PanelRow row(String id) => model.panelCategories().single.rows.singleWhere((row) => row.id == id);

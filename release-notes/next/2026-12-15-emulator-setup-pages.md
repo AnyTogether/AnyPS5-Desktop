@@ -1,0 +1,2 @@
+- Settings › Emulators now has a page each for PS1, PS2 and PS3. Each console is set up on its own: you can play PS2 games without setting up PS1. Choose your BIOS file there and the launcher checks it and puts it in place.
+- Show as folders now groups PS1, PS2 and PS3 games before their emulator is set up, too.

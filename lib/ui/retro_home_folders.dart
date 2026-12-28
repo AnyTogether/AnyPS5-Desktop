@@ -3,18 +3,14 @@ part of 'app_model.dart';
 typedef HomeTile = ({int gameIndex, RetroPlatform? folder});
 
 extension RetroHomeFolders on AppModel {
-  bool _groupsHomePlatform(RetroPlatform platform) {
-    return preferences.showRetroFolders && retroPlayable(platform);
-  }
-
   RetroPlatform? get activeHomeRetroFolder {
     final folder = _homeRetroFolder;
-    return folder != null && selectedGame?.retro?.platform == folder && _groupsHomePlatform(folder) ? folder : null;
+    return folder != null && selectedGame?.retro?.platform == folder && preferences.showRetroFolders ? folder : null;
   }
 
   RetroPlatform? get selectedHomeFolder {
     final platform = selectedGame?.retro?.platform;
-    return platform != null && activeHomeRetroFolder == null && _groupsHomePlatform(platform) ? platform : null;
+    return platform != null && activeHomeRetroFolder == null && preferences.showRetroFolders ? platform : null;
   }
 
   Game? get homePreviewGame => selectedHomeFolder == null ? selectedGame : null;
@@ -24,10 +20,9 @@ extension RetroHomeFolders on AppModel {
   List<HomeTile> get homeTiles {
     final titles = <HomeTile>[];
     final folders = <RetroPlatform, int>{};
-    final installed = <RetroPlatform, bool>{};
     for (final (index, game) in games.indexed) {
       final platform = game.retro?.platform;
-      if (platform != null && installed.putIfAbsent(platform, () => _groupsHomePlatform(platform))) {
+      if (platform != null && preferences.showRetroFolders) {
         folders.putIfAbsent(platform, () => index);
       } else {
         titles.add((gameIndex: index, folder: null));

@@ -1,6 +1,7 @@
+import 'package:anyps5_desktop/core/game_library.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_protocol.dart';
 import 'package:anyps5_desktop/core/retro_host/retro_host_session.dart';
-import 'package:anyps5_desktop/ui/app_model.dart' show retroBiosFolderOf, retroHostErrorKey;
+import 'package:anyps5_desktop/ui/app_model.dart' show retroBiosNeeded, retroHostErrorKey;
 import 'package:anyps5_desktop/ui/retro_host/retro_option_sections.dart';
 import 'package:test/test.dart';
 
@@ -29,7 +30,7 @@ void main() {
       expect(ended.console, RetroConsole.ps2, reason: scenario);
       expect(retroHostErrorKey(ended.errorCode, ps2: true), 'retroHostPs2BiosDetail', reason: scenario);
       expect(retroHostErrorKey(ended.errorCode), 'retroHostBiosDetail', reason: "a PS1 game's words stay");
-      expect(retroBiosFolderOf(retroHostErrorKey(ended.errorCode, ps2: true)), 'retroHostPs2BiosFolder');
+      expect(retroBiosNeeded(retroHostErrorKey(ended.errorCode, ps2: true)), RetroPlatform.ps2);
     }
   });
 

@@ -34,8 +34,8 @@ class RetroPlayView extends StatelessWidget {
                 text: T.text(problem),
                 accent: model.accentChoice.color,
                 action: T.text('retroHostBack'),
-                optionsAction: switch (retroBiosFolderOf(problem)) {
-                  final folder? => T.text(folder),
+                optionsAction: switch (retroBiosNeeded(problem)) {
+                  final platform? => T.format('emulatorBios', [platform.console]),
                   null => null,
                 },
               )

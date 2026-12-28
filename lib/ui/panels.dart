@@ -225,6 +225,8 @@ class PanelView extends StatelessWidget {
       Layer.cloudStorage => T.text('cloudStorageTitle'),
       // Appearance › Themes.
       Layer.themes => T.text('appearance'),
+      // Settings › Emulators › a console.
+      Layer.emulator => model.emulatorPage.console,
       // The user's own profile: the count pinned, and the Hub the themes come from, beside it.
       Layer.showcaseEdit => T.text('showcaseEdit'),
       Layer.profileTheme => T.text('profileTheme'),
@@ -381,6 +383,7 @@ class PanelView extends StatelessWidget {
                       close: !const {
                         Layer.controls,
                         Layer.advanced,
+                        Layer.emulator,
                         Layer.friendOptions,
                         Layer.quickMenu,
                         Layer.retroMenu,

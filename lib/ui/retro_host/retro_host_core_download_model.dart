@@ -12,8 +12,8 @@ import 'retro_host_download_model.dart';
 /// beside the installed host from the host's own release and removes again (protocol.md "Finding
 /// and checking the host", "Adding a core package"). A player who never adds it never downloads
 /// it. It moves with the host: a host update puts in place the same packages from the new release
-/// ([RetroHostDownloadModel.download]). Offered only while the installed host's release has the
-/// package, so never for a host 1.0.0.
+/// ([RetroHostDownloadModel.download]). Where there is no host yet, or the installed one's release
+/// has no such package, as 1.0.0, the newest release's host comes with it.
 class RetroHostCoreDownloadModel {
   RetroHostCoreDownloadModel(this.host, this.core);
 
@@ -26,8 +26,13 @@ class RetroHostCoreDownloadModel {
   /// Whether the package is added beside the installed host, as the host's last look found it.
   bool get installed => host.installed != null && host.installedCores.contains(core);
 
-  /// Whether the player can add it: a signed host is installed and its release has the package.
-  bool get offered => host.offered && host.installed != null && host.offeredCores.contains(core);
+  /// Whether the player can set it up: this launcher can download a host.
+  bool get offered => host.offered;
+
+  /// Whether [release], signed as [version], lists the package for this system; what it holds is
+  /// checked against the signed sums when it is fetched.
+  bool isIn(UpstreamRelease release, RetroHostVersion version) =>
+      release.named(core.zipName(version, host.store.system!)) != null;
 
   /// Why the last download failed; a sentence, or null.
   String? error;
@@ -51,12 +56,17 @@ class RetroHostCoreDownloadModel {
   /// or the launcher is going.
   bool get _blocked => busy || host.downloading || host.installing || host.closed;
 
-  /// Downloads the package from the installed host's release, checks it against the SHA256SUMS
+  /// Sets the emulator up. Without a host that can take it, the newest one comes with it
+  /// ([RetroHostDownloadModel.download]); otherwise
+  /// downloads the package from the installed host's release, checks it against the SHA256SUMS
   /// kept beside the host and adds it there, the host kept for the next game shut down first.
-  /// The first one added turns its games on (Run PS2 games in the separate host). Runs only when
+  /// The first one added turns its games on. Runs only when
   /// the player pressed for it; said to the player however it ends.
   Future<void> add() async {
     if (_blocked) return;
+    if (host.installed == null || host.broken != null || !host.offeredCores.contains(core)) {
+      return host.download(asking: this, turnOn: true);
+    }
     final source = app.services.retroHostReleases;
     if (source == null) return;
     if (host.hostInUse) {
@@ -133,7 +143,15 @@ class RetroHostCoreDownloadModel {
     }
   }
 
-  /// Removes the package from beside the host, the host kept for the next game shut down first.
+  /// Its games play in it again, after the setting was put back to its default.
+  Future<void> turnOn() async {
+    app.setRetroHostPs2(true);
+    app.sounds.play(Cue.unlocked);
+    app.show(T.format('retroHostPs2Ready', ['${host.version}']));
+  }
+
+  /// Removes the package, and the host too where PS1 games were never set up to use it:
+  /// removes the package from beside the host, the host kept for the next game shut down first.
   /// Its games' setting, BIOS, memory cards and save states stay.
   Future<void> remove() async {
     if (_blocked || !installed) return;
@@ -147,7 +165,11 @@ class RetroHostCoreDownloadModel {
     try {
       await app.stopKeptRetroHost();
       if (host.hostInUse) throw ToolkitFailure(ToolkitFailureKind.badLayout, T.text('retroHostPs2CloseGame'));
-      host.store.removeCore(core);
+      if (host.ps1SetUp) {
+        host.store.removeCore(core);
+      } else {
+        host.store.remove();
+      }
       app.show(T.text('retroHostPs2Removed'));
     } on ToolkitFailure catch (failure) {
       app.show(T.format('retroHostPs2RemoveFailed', [failure.message]));
@@ -155,7 +177,9 @@ class RetroHostCoreDownloadModel {
       _removing = false;
       host.installing = false;
       host.lookAgain();
-      app.refresh();
+      app
+        ..fitPanelFocus()
+        ..refresh();
     }
   }
 
@@ -165,12 +189,23 @@ class RetroHostCoreDownloadModel {
     if (!placing) _cancel?.cancel();
   }
 
-  /// Settings › Emulators' row for the package, beside the host's own: one press to download it,
+  /// The PS2 page's first row: one press to download it,
   /// then how it goes; once added, its version, which is the host's, and a press looks for a
   /// newer release of both, as the host's row does. Nothing where it is not offered, or the
   /// unchecked host `ANYPS5_RETRO_HOST` names is used.
-  List<PanelRow> rows({required bool uncheckedHost}) {
+  List<PanelRow> rows({required bool uncheckedHost, required bool setUpBefore}) {
     if (uncheckedHost || !offered) return const [];
+    if (host.asking == this) {
+      return [
+        retroDownloadProgressRow(
+          id: 'retro-host-ps2-download',
+          title: 'retroHostPs2Downloading',
+          progress: host.progress,
+          placing: host.placing,
+          cancel: host.cancel,
+        ),
+      ];
+    }
     if (downloading) {
       return [
         retroDownloadProgressRow(
@@ -182,13 +217,13 @@ class RetroHostCoreDownloadModel {
         ),
       ];
     }
-    if (installed) {
+    if (installed && host.broken == null && setUpBefore) {
       return [
         PanelRow(
           id: 'retro-host-ps2-download',
           title: T.format('retroHostPs2Installed', ['${host.version}']),
-          detail: T.text('retroHostPs2InstalledDetail'),
-          kind: ActionRow(() => unawaited(host.download())),
+          detail: error ?? T.text('retroHostInstalledDetail'),
+          kind: ActionRow(() => unawaited(host.download(asking: this))),
         ),
       ];
     }
@@ -196,8 +231,10 @@ class RetroHostCoreDownloadModel {
       PanelRow(
         id: 'retro-host-ps2-download',
         title: T.text('retroHostPs2Download'),
-        detail: error ?? T.text(notYet ? 'retroHostPs2NotYet' : 'retroHostPs2DownloadDetail'),
-        kind: ActionRow(() => unawaited(add())),
+        detail: host.broken != null && installed
+            ? T.text('retroHostBrokenDetail')
+            : error ?? T.text(notYet ? 'retroHostPs2NotYet' : 'retroHostPs2DownloadDetail'),
+        kind: ActionRow(() => unawaited(installed && host.broken == null ? turnOn() : add())),
       ),
     ];
   }

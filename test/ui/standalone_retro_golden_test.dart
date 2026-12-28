@@ -31,9 +31,8 @@ void main() {
     ]) {
       final game = Directory(p.join(model.root!, folder))..createSync();
       File(p.join(game.path, 'disc.iso')).createSync();
-      File(p.join(game.path, 'retro.json')).writeAsStringSync(
-        jsonEncode({'platform': 'ps2', 'titleId': titleId, 'name': name, 'disc': 'disc.iso'}),
-      );
+      File(p.join(game.path, 'retro.json'))
+          .writeAsStringSync(jsonEncode({'platform': 'ps2', 'titleId': titleId, 'name': name, 'disc': 'disc.iso'}));
     }
     model.setRetroLibrary(true);
     return model;
@@ -52,7 +51,7 @@ void main() {
     final model = withDiscs()..open(Layer.settings);
     model.selectCategory(model.panelCategories().indexWhere((category) => category.id == 'emulators'));
     await pumpLauncher(tester, model);
-    expect(find.text('PCSX2'), findsOneWidget);
+    expect(find.text('Not set up'), findsNWidgets(3));
     expect(find.text('Show as folders'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_en.png'));
   });
@@ -62,7 +61,7 @@ void main() {
     model.select(model.games.indexWhere((game) => game.name == 'Chrome Circuit'));
     await pumpLauncher(tester, model);
     expect(find.text('Emulator required'), findsWidgets);
-    expect(find.text('Choose emulator'), findsOneWidget);
+    expect(find.text('Set up'), findsOneWidget);
     await expectLater(shell, matchesGoldenFile('goldens/home_emulator_required_en.png'));
   });
 
