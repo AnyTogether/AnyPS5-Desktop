@@ -118,11 +118,13 @@ import 'engine_model.dart';
 import 'ffmpeg_model.dart';
 import 'fonts_model.dart';
 import 'media_model.dart';
+import 'retro_host/ps3_firmware_model.dart';
 import 'retro_host/retro_auto_controller.dart';
 import 'retro_host/retro_bios_model.dart';
 import 'retro_host/retro_game_menu.dart';
 import 'retro_host/retro_graphics_words.dart';
 import 'retro_host/retro_host_controls.dart';
+import 'retro_host/retro_host_core_download_model.dart';
 import 'retro_host/retro_host_download_model.dart';
 import 'retro_host/retro_host_game.dart';
 import 'retro_host/retro_host_keeper.dart';
@@ -188,6 +190,7 @@ class Preferences {
     ..retroHostPs1 = json['retroHostPs1'] == true
     ..retroHostPs1SetUp = json['retroHostPs1SetUp'] as bool?
     ..retroHostPs2 = json['retroHostPs2'] == true
+    ..retroHostPs3 = json['retroHostPs3'] == true
     ..retroHostVolume = switch (json['retroHostVolume']) {
       final num value => value.toInt().clamp(0, 100),
       _ => 100,
@@ -350,6 +353,11 @@ class Preferences {
   /// window through the emulator host instead of PCSX2. Off until turned on; it acts only where the
   /// host has LRPS2 beside it ([RetroHostInstall.ps2Core]).
   bool retroHostPs2 = false;
+
+  /// Settings › Emulators › Run PS3 games in the separate host (experimental): a PS3 disc plays in
+  /// the launcher's window through the emulator host instead of RPCS3. Off until turned on; it acts
+  /// only where the host has parallel-ps3 beside it ([RetroHostInstall.ps3Core]).
+  bool retroHostPs3 = false;
 
   /// The emulator host's volume in percent and whether it is muted, as the player last set them
   /// in the game's menu; every PS1 game in the host starts with them.
@@ -559,6 +567,7 @@ class Preferences {
     if (retroHostPs1) 'retroHostPs1': true,
     'retroHostPs1SetUp': ?retroHostPs1SetUp,
     if (retroHostPs2) 'retroHostPs2': true,
+    if (retroHostPs3) 'retroHostPs3': true,
     if (retroHostVolume != 100) 'retroHostVolume': retroHostVolume,
     if (retroHostMuted) 'retroHostMuted': true,
     if (retroHostOptions.isNotEmpty) 'retroHostOptions': retroHostOptions,
@@ -5913,6 +5922,10 @@ class AppModel extends ChangeNotifier {
   /// The PS1 emulator host's download in Settings › Emulators, and its checks before each start.
   late final RetroHostDownloadModel retroHostDownload = RetroHostDownloadModel(this);
 
+  /// The player's own PS3 firmware, in Settings › Emulators and on the error screen of a PS3 game
+  /// that needs it.
+  late final Ps3FirmwareModel ps3Firmware = Ps3FirmwareModel(this);
+
   /// The player's own BIOS files, the PS1 and the PS2 pages' second step.
   late final ps1Bios = RetroBiosModel(this, RetroPlatform.ps1, paths.retroSystem);
   late final ps2Bios = RetroBiosModel(this, RetroPlatform.ps2, paths.retroPs2Bios);
@@ -6757,6 +6770,7 @@ class AppModel extends ChangeNotifier {
         setShowRetroFolders(false);
         setRetroHostPs1(false);
         setRetroHostPs2(false);
+        setRetroHostPs3(false);
       case 'phone':
         preferences
           ..phoneServer = true
@@ -9190,6 +9204,7 @@ class AppModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     retroHostDownload.close();
+    ps3Firmware.close();
     _disposeRetroPlay();
     unawaited(retroHostKeeper.shutdown());
     profileFlow.listLeave?.cancel();

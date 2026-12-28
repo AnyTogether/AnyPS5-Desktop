@@ -17,7 +17,7 @@ class RetroHostReleaseFailure implements Exception {
   const RetroHostReleaseFailure(this.message, {this.file});
   final String message;
 
-  /// The file of the release that failed (the host, SwanStation or LRPS2), when one file did.
+  /// The file of the release that failed (the host, SwanStation, LRPS2 or parallel-ps3), when one file did.
   final String? file;
 
   @override
@@ -31,15 +31,17 @@ class RetroHostNotReleased extends RetroHostReleaseFailure {
 }
 
 /// A core that ships in a package of its own beside the host package, which the player adds as an
-/// emulator of its own (protocol.md "Finding and checking the host"): today only LRPS2, the PS2
-/// core. Its package is `anyps5-retro-host-<version>-<os>-<arch>-<name>.zip` with its `.files`, in
+/// emulator of its own (protocol.md "Finding and checking the host"): LRPS2, the PS2 core, and
+/// parallel-ps3, the PS3 core. Its package is `anyps5-retro-host-<version>-<os>-<arch>-<name>.zip` with its `.files`, in
 /// the same release as the host package, and unpacks into the host's folder.
 enum RetroHostCorePackage {
-  lrps2;
+  lrps2,
+  ps3;
 
   /// The core library the package holds on [system], which its `.files` must list.
   String library(RetroHostSystem system) => switch (this) {
     lrps2 => system.ps2Core,
+    ps3 => system.ps3Core,
   };
 
   /// The package's zip in the release of host [version] for [system].
@@ -52,35 +54,45 @@ enum RetroHostCorePackage {
 }
 
 /// One system a host release is built for: `<os>-<arch>` in its file names, and the names of the
-/// host and SwanStation inside its host package and of LRPS2 inside its LRPS2 package. The names
-/// must be the ones the host repository's tools/package_release.py (`SYSTEMS`) packs: an LRPS2
-/// package that names its core otherwise is refused. A release from before LRPS2 shipped has no
-/// LRPS2 package.
+/// host and SwanStation inside its host package and of the core inside each core package (LRPS2,
+/// parallel-ps3). The names must be the ones the host repository's tools/package_release.py
+/// (`SYSTEMS`, `CORE_PACKAGES`) packs: a core package that names its core otherwise is refused. A
+/// release from before a core shipped has no package of it.
 class RetroHostSystem {
-  const RetroHostSystem(this.name, {required this.executable, required this.core, required this.ps2Core});
+  const RetroHostSystem(
+    this.name, {
+    required this.executable,
+    required this.core,
+    required this.ps2Core,
+    required this.ps3Core,
+  });
 
   final String name;
   final String executable;
   final String core;
   final String ps2Core;
+  final String ps3Core;
 
   static const windowsX64 = RetroHostSystem(
     'windows-x64',
     executable: 'anyps5-retro-host.exe',
     core: 'swanstation_libretro.dll',
     ps2Core: 'pcsx2_libretro.dll',
+    ps3Core: 'parallel_ps3_libretro.dll',
   );
   static const linuxX64 = RetroHostSystem(
     'linux-x64',
     executable: 'anyps5-retro-host',
     core: 'swanstation_libretro.so',
     ps2Core: 'pcsx2_libretro.so',
+    ps3Core: 'parallel_ps3_libretro.so',
   );
   static const macosArm64 = RetroHostSystem(
     'macos-arm64',
     executable: 'anyps5-retro-host',
     core: 'swanstation_libretro.dylib',
     ps2Core: 'pcsx2_libretro.dylib',
+    ps3Core: 'parallel_ps3_libretro.dylib',
   );
 
   /// The system this launcher runs on, or null where no host is released.
@@ -135,6 +147,7 @@ class RetroHostChecked {
     required this.core,
     required this._files,
     this.ps2Core,
+    this.ps3Core,
     this.program,
   });
 
@@ -143,13 +156,20 @@ class RetroHostChecked {
   /// The host executable's path, the command's first argument.
   final String executable;
 
-  /// The SwanStation library the release ships: with [ps2Core], the only cores a release launcher
-  /// runs.
+  /// The SwanStation library the release ships: with [ps2Core] and [ps3Core], the only cores a
+  /// release launcher runs.
   final String core;
 
   /// The LRPS2 library of the installed LRPS2 package, checked with the others, or null when that
   /// package is not installed.
   final String? ps2Core;
+
+  /// The parallel-ps3 library of the installed PS3 package, checked with the others, or null when
+  /// that package is not installed.
+  final String? ps3Core;
+
+  /// Every core the host may be given.
+  Set<String> get cores => {core, ?ps2Core, ?ps3Core};
 
   /// Where the operating system takes the host from, when that is not [executable]: on Linux the
   /// checked descriptor, `/proc/self/fd/<n>`.
@@ -219,9 +239,9 @@ abstract final class RetroHostRelease {
   /// The checks before each start: the signature, the tag kept on install against the signed
   /// version, the host package's `.files` and the `.files` of every core package installed beside
   /// it against SHA256SUMS, and the host executable, SwanStation and each installed core package's
-  /// core (LRPS2) against those `.files`, each hashed from a [CheckedFile] that stays held in the
-  /// result. LRPS2 is checked for a PS1 game too, since one host plays the next game, PS1 or PS2, on
-  /// the cores checked when it started. A core package counts as installed when its `.files` is in
+  /// core (LRPS2, parallel-ps3) against those `.files`, each hashed from a [CheckedFile] that stays
+  /// held in the result. Every core is checked for a PS1 game too, since one host plays the next
+  /// game, of any console, on the cores checked when it started. A core package counts as installed when its `.files` is in
   /// [folder] and SHA256SUMS lists it; a core library no checked `.files` lists is never given.
   static Future<RetroHostChecked> checkBeforeStart(
     Directory folder, {
@@ -246,7 +266,8 @@ abstract final class RetroHostRelease {
       toCheck.add((core.library(target), filesName, _signedList(folder.path, filesName, sums)));
       installedCores.add(core);
     }
-    final ps2 = installedCores.contains(RetroHostCorePackage.lrps2);
+    String? coreOf(RetroHostCorePackage core) =>
+        installedCores.contains(core) ? p.join(folder.path, core.library(target)) : null;
     final held = <CheckedFile>[];
     try {
       for (final (name, listName, listed) in toCheck) {
@@ -280,7 +301,8 @@ abstract final class RetroHostRelease {
       version: release.version,
       executable: p.join(folder.path, target.executable),
       core: p.join(folder.path, target.core),
-      ps2Core: ps2 ? p.join(folder.path, target.ps2Core) : null,
+      ps2Core: coreOf(RetroHostCorePackage.lrps2),
+      ps3Core: coreOf(RetroHostCorePackage.ps3),
       files: held,
       program: held[0].execPath,
     );
@@ -565,17 +587,17 @@ abstract final class RetroHostRelease {
     return match == null ? null : RetroHostVersion.tryParse(match.group(1)!);
   }
 
-  /// Whether the installed LRPS2 package's `.files` lists LRPS2, as [checkBeforeStart] decides it:
-  /// a `pcsx2_libretro` file in [folder] that no installed `.files` lists is not the release's
-  /// LRPS2, nor is one the host package lists. Not checked: a listed LRPS2 is checked before each
-  /// start.
-  static bool installedHasPs2Core(Directory folder, {RetroHostSystem? system}) {
+  /// Whether [core]'s package is installed and its `.files` lists its library, as
+  /// [checkBeforeStart] decides it: a library of that name in [folder] that no installed `.files`
+  /// lists is not the release's, nor is one the host package lists. Not checked: a listed core is
+  /// checked before each start.
+  static bool installedHasCore(Directory folder, RetroHostCorePackage core, {RetroHostSystem? system}) {
     final target = system ?? RetroHostSystem.current;
     if (target == null) return false;
-    final listing = _installedCoreFiles(folder, target, RetroHostCorePackage.lrps2);
+    final listing = _installedCoreFiles(folder, target, core);
     if (listing == null) return false;
     try {
-      return parseFileList(listing.readAsBytesSync()).containsKey(target.ps2Core);
+      return parseFileList(listing.readAsBytesSync()).containsKey(core.library(target));
     } on FileSystemException {
       return false;
     } on RetroHostReleaseFailure {

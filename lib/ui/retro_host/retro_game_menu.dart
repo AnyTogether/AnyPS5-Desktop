@@ -65,7 +65,7 @@ class RetroOptionRow extends RetroMenuRow {
   bool get pending => option.values[option.selected] != option.activeValue;
 
   /// A change only takes effect when the game is started again.
-  bool get restartNeeded => option.restart;
+  bool get restartNeeded => option.restart || retroOptionNeedsRestart(key);
 
   @override
   bool operator ==(Object other) =>

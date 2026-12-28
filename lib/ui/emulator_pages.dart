@@ -36,13 +36,17 @@ extension EmulatorPages on AppModel {
   /// How far [platform]'s setup is, in a few words.
   String emulatorStatus(RetroPlatform platform) {
     final download = retroHostDownload;
+    final core = _emulatorPackage(platform);
     if (platform == RetroPlatform.ps1 && download.downloading && download.asking == null) {
       return _downloadingStatus('retroHostDownloading', download.progress);
     }
-    if (platform == RetroPlatform.ps2 && (download.asking == download.ps2 || download.ps2.downloading)) {
-      return _downloadingStatus('retroHostPs2Downloading', download.progress ?? download.ps2.progress);
+    if (core != null && (download.asking == core || core.downloading)) {
+      return _downloadingStatus('${core.words}Downloading', download.progress ?? core.progress);
     }
     if (playsInHost(platform)) {
+      if (platform == RetroPlatform.ps3) {
+        return T.text(ps3Firmware.firmware.added ? 'emulatorReady' : 'emulatorNeedsFirmware');
+      }
       return biosModel(platform)?.bios.added == null
           ? T.format('emulatorNeedsBios', [platform.console])
           : T.text('emulatorReady');
@@ -55,7 +59,17 @@ extension EmulatorPages on AppModel {
   String _downloadingStatus(String words, ToolkitProgress? progress) =>
       T.format(words, [((progress?.fraction ?? 0) * 100).floor()]);
 
-  /// The BIOS step of [platform]; null for a console whose emulator here is not the launcher's own.
+  /// [platform]'s emulator as a package beside the host; null for PS1, whose emulator is the host's.
+  RetroHostCoreDownloadModel? _emulatorPackage(RetroPlatform platform) => switch (platform) {
+    RetroPlatform.ps1 => null,
+    RetroPlatform.ps2 => retroHostDownload.ps2,
+    RetroPlatform.ps3 => retroHostDownload.ps3,
+  };
+
+  /// Asks for the file of the console's own system that [platform]'s games need.
+  Future<void> chooseSystemFile(RetroPlatform platform) => biosModel(platform)?.choose() ?? ps3Firmware.choose();
+
+  /// The BIOS step of [platform]; null for PS3, which has a firmware instead ([ps3Firmware]).
   RetroBiosModel? biosModel(RetroPlatform platform) => switch (platform) {
     RetroPlatform.ps1 => ps1Bios,
     RetroPlatform.ps2 => ps2Bios,
@@ -85,20 +99,16 @@ extension EmulatorPages on AppModel {
     final setUpBefore = _ownEmulatorSetUp(platform, chosen: chosen);
     final there = _ownEmulatorThere(platform);
     return [
-      ...switch (platform) {
-        RetroPlatform.ps1 => retroHostDownload.rows(uncheckedHost: unchecked, setUpBefore: setUpBefore),
-        RetroPlatform.ps2 => retroHostDownload.ps2.rows(uncheckedHost: unchecked, setUpBefore: setUpBefore),
-        RetroPlatform.ps3 => const <PanelRow>[],
-      },
+      ...(_emulatorPackage(platform)?.rows(uncheckedHost: unchecked, setUpBefore: setUpBefore) ??
+          retroHostDownload.rows(uncheckedHost: unchecked, setUpBefore: setUpBefore)),
       if (unchecked && there)
         PanelRow(
           id: 'retro-host-unchecked',
           title: T.text('retroHostUnchecked'),
           kind: InfoRow(T.text('retroHostUncheckedDetail')),
         ),
-      if (biosModel(platform) case final bios?
-          when _hasOwnEmulator(platform) && (chosen == null || _ownEmulatorOn(platform)))
-        bios.row(),
+      if (_hasOwnEmulator(platform) && (chosen == null || _ownEmulatorOn(platform)))
+        biosModel(platform)?.row() ?? ps3Firmware.row(),
       if (there && (unchecked || chosen != null))
         PanelRow(
           id: 'emulator-choice',
@@ -114,22 +124,18 @@ extension EmulatorPages on AppModel {
 
   List<PanelRow> _removeEmulatorRows(RetroPlatform platform, {required String? chosen}) {
     final unchecked = retroHostUnchecked != null;
-    return switch (platform) {
-      RetroPlatform.ps1 => retroHostDownload.removeRows(
-        uncheckedHost: unchecked,
-        setUpBefore: _ownEmulatorSetUp(platform, chosen: chosen),
-      ),
-      RetroPlatform.ps2 => retroHostDownload.ps2.removeRows(uncheckedHost: unchecked),
-      RetroPlatform.ps3 => const [],
-    };
+    return _emulatorPackage(platform)?.removeRows(uncheckedHost: unchecked) ??
+        retroHostDownload.removeRows(
+          uncheckedHost: unchecked,
+          setUpBefore: _ownEmulatorSetUp(platform, chosen: chosen),
+        );
   }
 
   /// Whether [platform]'s page set up the launcher's own emulator, which may have been [chosen]
   /// against since: PS1's is kept apart from the host, which can be there for PS2 alone.
   bool _ownEmulatorSetUp(RetroPlatform platform, {required String? chosen}) => switch (platform) {
     RetroPlatform.ps1 => retroHostDownload.ps1SetUp,
-    RetroPlatform.ps2 => _ownEmulatorOn(platform) || chosen != null,
-    RetroPlatform.ps3 => false,
+    RetroPlatform.ps2 || RetroPlatform.ps3 => _ownEmulatorOn(platform) || chosen != null,
   };
 
   /// Whether the launcher's own emulator for [platform] is on this computer: for PS1, the host set
@@ -137,18 +143,17 @@ extension EmulatorPages on AppModel {
   bool _ownEmulatorThere(RetroPlatform platform) => switch (platform) {
     RetroPlatform.ps1 => retroHostUnchecked != null || retroHostDownload.ps1SetUp,
     RetroPlatform.ps2 => retroHostInstall?.ps2Core != null,
-    RetroPlatform.ps3 => false,
+    RetroPlatform.ps3 => retroHostInstall?.ps3Core != null,
   };
 
   /// Whether the launcher has, or can download, an emulator of its own for [platform].
   bool _hasOwnEmulator(RetroPlatform platform) =>
-      _ownEmulatorThere(platform) ||
-      (platform != RetroPlatform.ps3 && retroHostDownload.offered && retroHostUnchecked == null);
+      _ownEmulatorThere(platform) || (retroHostDownload.offered && retroHostUnchecked == null);
 
   bool _ownEmulatorOn(RetroPlatform platform) => switch (platform) {
     RetroPlatform.ps1 => preferences.retroHostPs1,
     RetroPlatform.ps2 => preferences.retroHostPs2,
-    RetroPlatform.ps3 => false,
+    RetroPlatform.ps3 => preferences.retroHostPs3,
   };
 
   void _setOwnEmulator(RetroPlatform platform, bool on) {
@@ -158,7 +163,7 @@ extension EmulatorPages on AppModel {
       case RetroPlatform.ps2:
         setRetroHostPs2(on);
       case RetroPlatform.ps3:
-        break;
+        setRetroHostPs3(on);
     }
   }
 }

@@ -21,7 +21,9 @@ The PS1 and PS2 pages also offer an emulator of the launcher's own, a signed
 download checked before every game, which plays the disc in the launcher's
 window and needs no DuckStation or PCSX2. Each console is set up, used and
 removed without the other: download its emulator, then choose your own BIOS
-file. With both kinds there, **Play PS1 games in** picks one. That path is
+file. The PS3 page does the same with parallel-ps3
+(experimental) and your own PS3 firmware, once a host release ships it. With both
+kinds there, **Play PS1 games in** picks one. That path is
 described in [The emulator host in the launcher](<AnyPS5 Desktop - Emulator Host UI.md>).
 
 ## Discovery

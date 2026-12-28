@@ -195,6 +195,7 @@ void main() {
     expect(preferences.showRetroFolders, isFalse);
     expect(preferences.retroHostPs1, isFalse);
     expect(preferences.retroHostPs2, isFalse);
+    expect(preferences.retroHostPs3, isFalse);
     expect(preferences.retroEmulators, {'ps1': '/opt/duckstation'});
     expect(preferences.retroLibrary, isTrue, reason: 'Settings › Game Library owns it');
   });

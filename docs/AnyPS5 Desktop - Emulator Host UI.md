@@ -1,12 +1,12 @@
 # The emulator host in the launcher's UI
 
 [The emulator host client](<AnyPS5 Desktop - Emulator Host Client.md>) talks to the emulator host
-(the separate program that runs PS1 games, and PS2 games on a host with
-LRPS2). This page covers the UI built on it: a game's picture in the launcher,
+(the separate program that runs PS1 games, PS2 games on a host with LRPS2 and,
+experimentally, PS3 games on one with parallel-ps3). This page covers the UI built on it: a game's picture in the launcher,
 the object that runs one game in one host, the controllers that play it, the
-model of its in-game menu, and how the launcher plays a PS1 or PS2 disc from
+model of its in-game menu, and how the launcher plays a PS1, PS2 or PS3 disc from
 its emulator library through all of them (behind settings that are off by
-default, see "In the launcher" and "PS2 games").
+default, see "In the launcher", "PS2 games" and "PS3 games").
 
 ## Files
 
@@ -32,10 +32,11 @@ default, see "In the launcher" and "PS2 games").
 | [`lib/ui/retro_host/retro_option_sections.dart`](../lib/ui/retro_host/retro_option_sections.dart) | `RetroOptionSection` and `retroOptionSection`: which section of the menu each SwanStation and LRPS2 option belongs to, which are graphics options the Graphics rows stand for, and which are not shown; `retroStartOptions`: the options a game starts with. |
 | [`lib/core/retro_host/retro_host_install.dart`](../lib/core/retro_host/retro_host_install.dart) | `RetroHostInstall`: the host and SwanStation library a build runs, and whether it is checked before each start. |
 | [`lib/ui/retro_host/retro_host_download_model.dart`](../lib/ui/retro_host/retro_host_download_model.dart) | `RetroHostDownloadModel`: the PS1 page's row that downloads, updates, repairs and removes the signed host, for PS1 or for the package that asked (`asking`), moving the core packages the player added with it, and what a failed check before a start leaves it saying. `retroDownloadProgressRow` is the progress row both emulator downloads share. |
-| [`lib/ui/retro_host/retro_host_core_download_model.dart`](../lib/ui/retro_host/retro_host_core_download_model.dart) | `RetroHostCoreDownloadModel`: the PS2 emulator (LRPS2's core package) as an emulator of its own on the PS2 page, set up with or without a host there, and removed again. |
+| [`lib/ui/retro_host/retro_host_core_download_model.dart`](../lib/ui/retro_host/retro_host_core_download_model.dart) | `RetroHostCoreDownloadModel`: the PS2 emulator (LRPS2's core package) and the PS3 emulator (parallel-ps3's), each an emulator of its own on its console's page, set up with or without a host there, and removed again. |
 | [`lib/ui/emulator_pages.dart`](../lib/ui/emulator_pages.dart) | The `EmulatorPages` part of `AppModel`: Settings › Emulators' row and status for each console, and each console's own page (see "Settings › Emulators"). |
 | [`lib/core/retro_host/retro_bios.dart`](../lib/core/retro_host/retro_bios.dart) | `RetroBios`: checks the BIOS file a player chose as the emulator would, and copies it where it looks. |
 | [`lib/ui/retro_host/retro_bios_model.dart`](../lib/ui/retro_host/retro_bios_model.dart) | `RetroBiosModel`: a console page's BIOS row, its file picker and what the player is told. |
+| [`lib/ui/retro_host/ps3_firmware_model.dart`](../lib/ui/retro_host/ps3_firmware_model.dart) | `Ps3FirmwareModel`: the PS3 firmware row and the same question on a PS3 game's error screen (see "PS3 games"). |
 | [`lib/core/retro_host/retro_keyboard.dart`](../lib/core/retro_host/retro_keyboard.dart) | `RetroKeyboard`: the keyboard as a PS1 controller, with the keys of a game's Controls. |
 | [`lib/ui/retro_host_play.dart`](../lib/ui/retro_host_play.dart) | `RetroPlay` and the `RetroHostPlaying` part of `AppModel`: the PS1 and PS2 settings, starting a disc in the host, the commands while it plays, the menu's panel rows, closing. |
 | [`lib/ui/retro_host/retro_play_view.dart`](../lib/ui/retro_host/retro_play_view.dart) | `RetroPlayView`: the game over the whole window, with `RetroGameNotice` for the loading and error screens. |
@@ -664,13 +665,14 @@ another console:
 4. **Use PCSX2 instead**: an emulator installed on the computer;
 5. **Remove the PS2 emulator**.
 
-PS3 has only RPCS3 until a host release ships a PS3 core.
+The PS3 page is the same, with parallel-ps3 (marked experimental), **PS3 firmware**
+in place of the BIOS, and RPCS3.
 
-PS1 and PS2 run on one host, which is a detail the player is not asked to know.
+All three run on one host, which is a detail the player is not asked to know.
 Whichever is set up first brings the host with it
 (`RetroHostDownloadModel.download`, `asking`), and only that console is turned
-on. Setting up PS1 when PS2 already brought the host downloads nothing. Removing
-one console deletes the host only when the other does not use it. This replaced
+on. Setting up PS1 when another console already brought the host downloads nothing.
+Removing one console deletes the host only when no other uses it. This replaced
 one list in which PS2 could not be set up, or even seen, before PS1 was.
 
 **The BIOS check.** SwanStation takes a file by its size (512 KiB, or a PS2's
@@ -792,7 +794,7 @@ on, a PS1 disc needs no DuckStation: it is not shown as "Emulator required".
 
 A PS2 disc starts on the same host as a PS1 disc, with `console` `ps2`, LRPS2
 as `core`, `saves` `AppPaths.retroPs2Saves` (`retro/saves/ps2`), and only the
-kept options of LRPS2 (`pcsx2_...`, `retroOptionSent(key, ps2: true)`); a PS1
+kept options of LRPS2 (`pcsx2_...`, `retroOptionSent(key, console: RetroConsole.ps2)`); a PS1
 disc gets only SwanStation's, so the two cores share one list of the player's
 choices. A host whose `welcome` does not list `ps2` is never sent the game:
 `RetroHostGame.consoleRefused` ends it and its screen says the host needs
@@ -812,6 +814,43 @@ other video, emulation and hardware fix options are hidden (see "Graphics").
 LRPS2 starts with when the folder holds more than one, says it takes effect at
 the next start. The kept host stays for the next game while the game selected
 plays in the host, PS1 or PS2. Online play stays PS1-only and is not touched.
+
+**PS3 games (experimental)** (host `docs/ps3.md`). The PS3 page works as the PS2
+page does, with the host's PS3 package (`RetroHostDownloadModel.ps3`) and
+`Preferences.retroHostPs3`, and plays PS3 discs on parallel-ps3 instead of RPCS3.
+Until a host release has that package, its download installs nothing and says so.
+While one core package is being added or removed, the other and the host wait
+(`coreBusy`). A host update that drops a core says so for each core it drops.
+What differs from PS2:
+
+- **PS3 firmware** (in place of the BIOS row). parallel-ps3 needs Sony's own
+  firmware, which is neither shipped nor downloaded: the player picks their own
+  `PS3UPDAT.PUP` and [`ps3_firmware.dart`](../lib/core/retro_host/ps3_firmware.dart)
+  copies it to `parallel-ps3` in the host's system directory, where the core
+  installs it at the next start. Its
+  header is checked as the core does first (magic, and lengths within the
+  file), so a wrong file or a download cut short is refused at once. The core
+  installs a file only while no firmware is installed, which it tells by
+  `dev_flash/sys/external/liblv2.sprx`; a newly chosen file therefore removes
+  that one file, or a newer firmware chosen for a game that needs it would do
+  nothing. The saves (`dev_hdd0`) are not touched. Nothing is asked while a game
+  plays, and no PS3 game starts while the file is being copied.
+- **No firmware, or too old a one**, is one error code (`bios`), so one text
+  covers both, and the options key on that screen asks for the file.
+- **Loading** says that a first start can take several minutes: the core
+  installs the firmware and compiles the game, and the host allows ten minutes.
+- **No save states, resolution, Graphics page or Auto.** The host saves no PS3
+  state, and it passes the core's resolution scale on without judging it.
+- **Options.** parallel-ps3 lists about eighty, mostly accuracy and debugging
+  switches that its game database sets where a game needs them. The menu shows
+  language, region and confirm button under Console, and write color buffers,
+  shader mode and SPU block size under Advanced (`_ps3Shown`); no other is
+  shown or sent. The host lists none with `restart`, though the core applies
+  them at a start, so the launcher says so itself (`retroOptionNeedsRestart`).
+
+The library lists PS3 discs as extracted folders only. The host also takes
+`.iso` images, which the library does not find yet. The Mac launcher, in
+AnyPS5-ARM, has no PS3 yet.
 
 **Starting.** `AppModel.play` sends a PS1 disc to `_playInHost` when
 `playsInHost` says so. It asks the family rules first, as every start does.
@@ -1433,6 +1472,17 @@ draws the menu with Save state and Load state (and Graphics after Audio),
 Save state's slots with two
 pictures saved from the game's frame through the real path, and Overwrite slot
 1?.
+
+PS3 has tests of its own, with no firmware of any kind:
+[`test/ui/retro_host_ps3_test.dart`](../test/ui/retro_host_ps3_test.dart) covers
+the rows, the firmware question, a disc's `start`, its missing firmware, its menu
+and the signed release's PS3 package, and
+[`test/core/retro_host/ps3_firmware_test.dart`](../test/core/retro_host/ps3_firmware_test.dart)
+the copying, with stand-ins that have only the header
+([`test/support/ps3_update.dart`](../test/support/ps3_update.dart)). The client
+was also run against the host and core of host PR #32's Windows build with a real
+disc folder and no firmware: it ended with `bios`, as recorded. No PS3 game has
+been seen running in the launcher.
 
 PS2 has tests of its own, with no BIOS of any kind:
 [`test/ui/retro_host_ps2_test.dart`](../test/ui/retro_host_ps2_test.dart)

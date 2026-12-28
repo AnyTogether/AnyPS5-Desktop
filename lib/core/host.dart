@@ -117,11 +117,17 @@ class AppPaths {
   String get retroPs2Bios => p.join(retroSystem, 'pcsx2', 'bios');
   String get retroPs2Saves => p.join(config, 'retro', 'saves', 'ps2');
 
-  /// Where the emulator host keeps the save states of the PS1 game whose `Game.titleId` is [game], or
-  /// with [ps2] the PS2 game's, beside their memory cards: the folder `start.states` names
+  /// Where parallel-ps3 keeps the PS3's firmware, the console's hard disk with the games' saves, and
+  /// its caches, in that same system directory (anyps5-retro-host docs/ps3.md "The firmware"), and
+  /// the `saves` folder the protocol asks for, which a PS3 game does not use.
+  String get retroPs3 => p.join(retroSystem, 'parallel-ps3');
+  String get retroPs3Saves => p.join(config, 'retro', 'saves', 'ps3');
+
+  /// Where the emulator host keeps the save states of the game of [console] (`RetroConsole`) whose
+  /// `Game.titleId` is [game], beside its console's memory cards: the folder `start.states` names
   /// (anyps5-retro-host docs/protocol.md "saveState and loadState"), one per game, as the host
   /// names a slot only after its disc and checks a state's game only by that name.
-  String retroStates(String game, {bool ps2 = false}) => p.join(config, 'retro', 'states', ps2 ? 'ps2' : 'ps1', game);
+  String retroStates(String game, {String console = 'ps1'}) => p.join(config, 'retro', 'states', console, game);
 
   String logFile(String titleId) => p.join(logs, '$titleId.log');
 

@@ -90,7 +90,7 @@ void main() {
     await installHost();
     expect(RetroHostRelease.offeredCores(installed(), system: system), {lrps2});
     expect(RetroHostRelease.installedCores(installed(), system: system), isEmpty);
-    expect(RetroHostRelease.installedHasPs2Core(installed(), system: system), isFalse);
+    expect(RetroHostRelease.installedHasCore(installed(), lrps2, system: system), isFalse);
     expect(File(inHost(system.ps2Core)).existsSync(), isFalse, reason: 'never downloaded unasked');
     final checked = await check();
     addTearDown(checked.release);
@@ -108,7 +108,7 @@ void main() {
     await installHost();
     await addPs2();
     expect(RetroHostRelease.installedCores(installed(), system: system), {lrps2});
-    expect(RetroHostRelease.installedHasPs2Core(installed(), system: system), isTrue);
+    expect(RetroHostRelease.installedHasCore(installed(), lrps2, system: system), isTrue);
     for (final name in ['SOURCE-lrps2.txt', 'licenses/lrps2-GPL-3.0.txt', system.ps2Core]) {
       expect(File(inHost(name)).existsSync(), isTrue, reason: name);
     }
@@ -139,7 +139,7 @@ void main() {
   test('a pcsx2_libretro no installed .files lists is never given to the host', () async {
     await installHost();
     File(inHost(system.ps2Core)).writeAsStringSync("not the release's LRPS2");
-    expect(RetroHostRelease.installedHasPs2Core(installed(), system: system), isFalse);
+    expect(RetroHostRelease.installedHasCore(installed(), lrps2, system: system), isFalse);
     final checked = await check();
     addTearDown(checked.release);
     expect(checked.ps2Core, isNull);

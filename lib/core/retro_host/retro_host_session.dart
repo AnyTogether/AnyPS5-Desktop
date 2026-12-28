@@ -44,6 +44,9 @@ abstract interface class RetroHostSession implements RetroFrameSource {
   /// Whether the host lists `ps2`, so a PS2 game can be started on it ([RetroHostStartRequest.console]).
   bool get canPlayPs2;
 
+  /// Whether the host lists `ps3`, so a PS3 game can be started on it ([RetroHostStartRequest.console]).
+  bool get canPlayPs3;
+
   /// Whether the host lists `ps2ResolutionLimits`, so a PS2 game's internal resolution is limited
   /// by the host and may be sent to it.
   bool get limitsPs2Resolution;
@@ -80,14 +83,16 @@ class RetroHostStartRequest {
     this.states,
   });
 
-  /// The SwanStation library the launcher checked, or for a PS2 game the LRPS2 library.
+  /// The SwanStation library the launcher checked, or for a PS2 game the LRPS2 library, or
+  /// for a PS3 game the parallel-ps3 library.
   final String core;
 
   /// A `.cue`, `.chd`, `.pbp` or `.m3u` file; for a PS2 game a `.iso`, `.chd`, `.cso`, `.zso`,
-  /// `.cue` or `.elf` file.
+  /// `.cue` or `.elf` file; for a PS3 game the `PS3_DISC.SFB` of a disc folder, or a file the host's
+  /// docs/ps3.md "Games" names.
   final String disc;
 
-  /// The core's system directory (BIOS files).
+  /// The core's system directory (BIOS files; for PS3 the firmware, the games' saves and the caches).
   final String system;
 
   /// Where memory cards are kept.
@@ -99,8 +104,8 @@ class RetroHostStartRequest {
   /// Only for an `.m3u`: the playlist entry to insert at boot, 0 to 127.
   final int? initialDisc;
 
-  /// [RetroConsole.ps2] for a PS2 game, which only a host that lists `ps2` takes; null for a PS1
-  /// game, the host's default, so a PS1 start is the same on every host.
+  /// [RetroConsole.ps2] or [RetroConsole.ps3] for a PS2 or PS3 game, which only a host that lists
+  /// `ps2` or `ps3` takes; null for a PS1 game, the host's default, so a PS1 start is the same on every host.
   final String? console;
 
   /// The folder for this game's save states, which only a host that lists `saveStates` takes; null

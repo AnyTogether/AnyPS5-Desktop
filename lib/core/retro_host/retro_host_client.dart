@@ -157,7 +157,7 @@ class RetroHostClient implements RetroHostSession {
   /// checking the host").
   RetroHostChecked? _checked;
 
-  /// The cores of the checked release, SwanStation and LRPS2 when it ships one: the only cores
+  /// The cores of the checked release, SwanStation and the core packages added (LRPS2, parallel-ps3): the only cores
   /// `start` may name for a checked host. Null for a host that was not checked.
   Set<String>? _releaseCores;
 
@@ -218,7 +218,7 @@ class RetroHostClient implements RetroHostSession {
     final envp = _strings(env);
     final program = checked?.program?.toNativeUtf8() ?? nullptr;
     client._checked = checked;
-    client._releaseCores = checked == null ? null : {checked.core, ?checked.ps2Core};
+    client._releaseCores = checked?.cores;
     try {
       client._connection = retroHostStart(
         program,
@@ -297,6 +297,11 @@ class RetroHostClient implements RetroHostSession {
   @override
   bool get canPlayPs2 => _capabilities.contains(retroCapabilityPs2);
 
+  /// Whether the host lists `ps3`, so `start.console` may be `ps3` and plays a PS3 game on
+  /// parallel-ps3.
+  @override
+  bool get canPlayPs3 => _capabilities.contains(retroCapabilityPs3);
+
   /// Whether the host lists `ps2ResolutionLimits`, so it limits a PS2 game's internal resolution
   /// and may be sent one, in `start.options` or with `option`.
   @override
@@ -372,8 +377,11 @@ class RetroHostClient implements RetroHostSession {
     }
     if (method == 'start' && args is Map && args.containsKey('console')) {
       if (!canPlayPs2) throw StateError('The host does not list the $retroCapabilityPs2 capability.');
-      if (args['console'] == RetroConsole.ps2 && args.containsKey('initialDisc')) {
-        throw StateError('A PS2 game has no playlist (protocol.md "start").');
+      if (args['console'] == RetroConsole.ps3 && !canPlayPs3) {
+        throw StateError('The host does not list the $retroCapabilityPs3 capability.');
+      }
+      if (args['console'] != RetroConsole.ps1 && args.containsKey('initialDisc')) {
+        throw StateError('A PS2 or PS3 game has no playlist (protocol.md "start").');
       }
     }
     if (!limitsPs2Resolution && _sendsPs2Resolution(method, args)) {
@@ -431,7 +439,7 @@ class RetroHostClient implements RetroHostSession {
     if (RetroStatus.isFailureReport(map)) {
       return RetroStatus.failed(error: map['error']! as String, errorCode: map['errorCode']! as String);
     }
-    return RetroStatus.parse(map, ps2: canPlayPs2, performance: reportsPerformance);
+    return RetroStatus.parse(map, ps2: canPlayPs2, ps3: canPlayPs3, performance: reportsPerformance);
   }
 
   static const _stopPoll = Duration(milliseconds: 250);
@@ -698,7 +706,12 @@ class RetroHostClient implements RetroHostSession {
           _lastStatusEnded = false;
           if (afterStop) _stopDeadline = null;
         } else {
-          final status = RetroStatus.parse(_object(result, 'status'), ps2: canPlayPs2, performance: reportsPerformance);
+          final status = RetroStatus.parse(
+            _object(result, 'status'),
+            ps2: canPlayPs2,
+            ps3: canPlayPs3,
+            performance: reportsPerformance,
+          );
           if (status.ended && !_lastStatusEnded) _zeroRumble();
           _lastStatusEnded = status.ended;
           if (status.ended && afterStop) _stopDeadline = null;

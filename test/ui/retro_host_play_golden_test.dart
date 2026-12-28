@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -17,6 +18,7 @@ import 'package:path/path.dart' as p;
 
 import '../support/ps1_launcher.dart';
 import '../support/ps2_host_recording.dart';
+import '../support/ps3_host_recording.dart';
 import '../support/save_states_host_recording.dart';
 import '../support/ui_support.dart';
 import 'retro_host/fake_retro_host_session.dart';
@@ -24,7 +26,7 @@ import 'retro_host/fake_retro_host_session.dart';
 /// A PS1 game in the emulator host as it looks: loading, stopped on an error, its menu over the
 /// game, its save state slots and the question before one is overwritten, the mark of a game on an
 /// unchecked host, and Settings › Emulators with the host's rows; and a PS2 game's rows and its
-/// missing BIOS.
+/// missing BIOS, and a PS3 game's rows, loading and missing firmware.
 void main() {
   late Ps1Launcher launcher;
   final shell = find.byType(LauncherShell);
@@ -362,11 +364,51 @@ void main() {
     await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps2_release_en.png'));
   });
 
-  testWidgets('settings: the PS3 page', (tester) async {
+  testWidgets('settings: the PS3 page with nothing set up, no other console named', (tester) async {
     launcher = Ps1Launcher(hostFound: false, retroHostApi: Uri.parse('http://127.0.0.1:9/api'));
     launcher.emulatorPage(RetroPlatform.ps3);
     await pumpLauncher(tester, launcher.model);
-    expect(find.text('RPCS3'), findsOneWidget);
-    await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_ps3_en.png'));
+    expect(find.text(T.text('retroHostPs3Download')), findsOneWidget);
+    expect(find.textContaining(RegExp('PS[12]')), findsNothing);
+    await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps3_offer_en.png'));
+  });
+
+  testWidgets('settings: the PS3 page with its emulator, and the firmware still to add', (tester) async {
+    launcher = (await tester.runAsync(() => Ps1Launcher.withRelease(ps3: true)))!;
+    launcher.model.setRetroHostPs3(true);
+    launcher.emulatorPage(RetroPlatform.ps3);
+    await pumpLauncher(tester, launcher.model);
+    expect(find.text(T.text('retroHostPs3FirmwareDetail')), findsOneWidget);
+    expect(find.text(T.text('retroHostPs3Remove')), findsOneWidget);
+    await expectLater(shell, matchesGoldenFile('goldens/settings_emulators_host_ps3_release_en.png'));
+  });
+
+  testWidgets('loading: a PS3 game, whose first start takes minutes', (tester) async {
+    launcher = Ps1Launcher(ps3: true);
+    final model = launcher.model..setRetroHostPs3(true);
+    await tester.runAsync(() async {
+      unawaited(model.play(launcher.ps3Game));
+      await pumpEventQueue();
+    });
+    await pumpLauncher(tester, model);
+    expect(find.text(T.text('retroHostPs3Loading')), findsOneWidget);
+    await expectLater(shell, matchesGoldenFile('goldens/retro_host_loading_ps3_en.png'));
+  });
+
+  testWidgets('stopped: a PS3 game whose host found no PS3 firmware, as the real core said', (tester) async {
+    launcher = Ps1Launcher(ps3: true);
+    final model = launcher.model..setRetroHostPs3(true);
+    launcher.session.nextStatus = Ps3HostRecording.load().lastStatus('ps3-no-firmware');
+    await tester.runAsync(() async {
+      final playing = model.play(launcher.ps3Game);
+      launcher.session.readyCompleter.complete();
+      await playing;
+      await pumpEventQueue();
+    });
+    await pumpLauncher(tester, model);
+    expect(find.text('Star Racer stopped'), findsOneWidget);
+    expect(find.text(T.text('retroHostPs3NoFirmwareDetail')), findsOneWidget);
+    expect(find.text(T.text('retroHostPs3Firmware')), findsOneWidget);
+    await expectLater(shell, matchesGoldenFile('goldens/retro_host_error_ps3_firmware_en.png'));
   });
 }

@@ -1,6 +1,6 @@
 part of 'app_model.dart';
 
-/// A PS1 or PS2 game playing in the launcher's window through the emulator host: the game, its
+/// A PS1, PS2 or PS3 game playing in the launcher's window through the emulator host: the game, its
 /// controllers and its in-game menu.
 class RetroPlay {
   RetroPlay({
@@ -21,11 +21,16 @@ class RetroPlay {
   /// The host executable the game runs in, so its host is kept only for games of the same one.
   final String program;
 
-  /// The core library the game was started with: SwanStation, or LRPS2 for a PS2 game.
+  /// The core library the game was started with: SwanStation, LRPS2 for a PS2 game, or
+  /// parallel-ps3 for a PS3 game.
   final String core;
 
-  /// Whether the game is a PS2 one, started with `start.console` `ps2`.
-  bool get ps2 => game.retro?.platform == RetroPlatform.ps2;
+  /// The game's console ([RetroConsole]).
+  String get console => retroConsoleOf(game.retro?.platform ?? RetroPlatform.ps1);
+
+  /// Whether the game is a PS1 one, which alone has the Auto Optimizer and a memory card the host
+  /// writes.
+  bool get ps1 => console == RetroConsole.ps1;
 
   /// The host was started without the checks a signed release's gets (a debug or test build's
   /// `ANYPS5_RETRO_HOST`): the game is marked as such while it runs (`RetroUncheckedMark`).
@@ -115,8 +120,15 @@ class RetroPlay {
 
   /// Why the game stopped, as the key of the words to show the player; null while it plays, and
   /// for a game that ended without an error or that the player closed.
-  String? get problem => closing ? null : retroHostProblem(host, ps2: ps2);
+  String? get problem => closing ? null : retroHostProblem(host, console: console);
 }
+
+/// [platform]'s console as the host's protocol names it.
+String retroConsoleOf(RetroPlatform platform) => switch (platform) {
+  RetroPlatform.ps1 => RetroConsole.ps1,
+  RetroPlatform.ps2 => RetroConsole.ps2,
+  RetroPlatform.ps3 => RetroConsole.ps3,
+};
 
 /// The pages of the game's menu that list its save state slots.
 enum RetroStatePage { save, load }
@@ -142,15 +154,17 @@ String retroStateTime(DateTime date) {
 /// after a clean end. A host that speaks another protocol version "needs updating" (protocol.md
 /// "Host failure"), and one that never greeted the launcher could not be started. A game that
 /// could not be followed (a refused `status` or `pause`) keeps its last status, which says no
-/// error: its [RetroHostGame.failure] makes it one without a known cause. A [ps2] game a host
-/// without `ps2` was never given ([RetroHostGame.consoleRefused]) needs a newer host.
-String? retroHostProblem(RetroHostGame host, {bool ps2 = false}) {
+/// error: its [RetroHostGame.failure] makes it one without a known cause. A PS2 or PS3 game
+/// ([console]) a host without `ps2` or `ps3` was never given ([RetroHostGame.consoleRefused]) needs a
+/// newer host.
+String? retroHostProblem(RetroHostGame host, {String console = RetroConsole.ps1}) {
   if (host.phase != RetroHostGamePhase.ended) return null;
   if (host.hostEnd == RetroHostEnd.unsupported) return 'retroHostOutdatedDetail';
-  if (host.consoleRefused) return retroHostNoPs2Problem;
+  if (host.consoleRefused) return retroHostNoCoreProblem(console);
   final status = host.endStatus;
   if (status == null) return host.failure == null ? null : 'retroHostNotStartedDetail';
-  return retroHostErrorKey(status.errorCode, ps2: ps2) ?? (host.failure == null ? null : 'retroHostOtherDetail');
+  return retroHostErrorKey(status.errorCode, console: console) ??
+      (host.failure == null ? null : 'retroHostOtherDetail');
 }
 
 /// The problem of a PS1 game that found no BIOS it can use: its error screen asks for the
@@ -164,26 +178,47 @@ const retroHostPs2BiosProblem = 'retroHostPs2BiosDetail';
 /// signed release ships no LRPS2.
 const retroHostNoPs2Problem = 'retroHostNoPs2Detail';
 
-/// The console whose BIOS a [problem] asks the player for, on its error screen's options key; null
-/// for any other problem.
+/// The problem of a PS3 game that found no firmware, or one too old for it: its error screen offers
+/// to choose the player's own ([Ps3FirmwareModel]).
+const retroHostPs3FirmwareProblem = 'retroHostPs3NoFirmwareDetail';
+
+/// [retroHostNoPs2Problem] for PS3: the host does not list `ps3`, or its signed release ships no
+/// parallel-ps3.
+const retroHostNoPs3Problem = 'retroHostNoPs3Detail';
+
+/// The problem of a [console] game whose host cannot play that console's games.
+String retroHostNoCoreProblem(String console) =>
+    console == RetroConsole.ps3 ? retroHostNoPs3Problem : retroHostNoPs2Problem;
+
+/// The console whose BIOS or firmware a [problem] asks the player for, on its error screen's options
+/// key; null for any other problem.
 RetroPlatform? retroBiosNeeded(String? problem) => switch (problem) {
   retroHostBiosProblem => RetroPlatform.ps1,
   retroHostPs2BiosProblem => RetroPlatform.ps2,
+  retroHostPs3FirmwareProblem => RetroPlatform.ps3,
   _ => null,
 };
 
 /// The loading screen's line: the host's own words for what it loads (`status.progressLabel`)
-/// where the launcher speaks English, as the host's are English; the launcher's otherwise.
-String retroLoadingText(RetroStatus? status) =>
-    (T.language.code == Language.english.code ? status?.progressLabel : null) ?? T.text('retroHostLoading');
+/// where the launcher speaks English, as the host's are English; the launcher's otherwise. A PS3
+/// game's first start installs the firmware and compiles the game, for up to ten minutes
+/// (protocol.md "Timeouts"), so its words say that it takes long.
+String retroLoadingText(RetroStatus? status, {String console = RetroConsole.ps1}) =>
+    (T.language.code == Language.english.code ? status?.progressLabel : null) ??
+    T.text(console == RetroConsole.ps3 ? 'retroHostPs3Loading' : 'retroHostLoading');
 
 /// The words for a status's `errorCode` (protocol.md "status", its `errorCode` table, and "Host
 /// failure"): null for `""`, a game stopped without an error. A code this launcher does not know
-/// is "a game that ended with an error" (protocol.md "Compatibility"). A [ps2] game's `bios` (LRPS2
-/// found no BIOS in `pcsx2/bios`) asks the player for a PS2 BIOS.
-String? retroHostErrorKey(String errorCode, {bool ps2 = false}) => switch (errorCode) {
+/// is "a game that ended with an error" (protocol.md "Compatibility"). `bios` is of the game's
+/// [console]: LRPS2 found no BIOS in `pcsx2/bios`, and parallel-ps3 found no firmware installed, or
+/// one too old for the game.
+String? retroHostErrorKey(String errorCode, {String console = RetroConsole.ps1}) => switch (errorCode) {
   RetroErrorCode.none => null,
-  RetroErrorCode.bios => ps2 ? retroHostPs2BiosProblem : retroHostBiosProblem,
+  RetroErrorCode.bios => switch (console) {
+    RetroConsole.ps2 => retroHostPs2BiosProblem,
+    RetroConsole.ps3 => retroHostPs3FirmwareProblem,
+    _ => retroHostBiosProblem,
+  },
   RetroErrorCode.disc => 'retroHostDiscDetail',
   RetroErrorCode.core => 'retroHostCoreDetail',
   RetroErrorCode.stalled => 'retroHostStalledDetail',
@@ -209,7 +244,7 @@ String retroResolutionDetail(RetroResolutionChoice choice) => choice.note == Ret
     ? T.format('retroResolutionRefusedDetail', [retroResolutionLabel(choice.active)])
     : retroGraphicsNoteDetail(choice.note, about: 'retroResolutionDetail');
 
-/// Starts one emulator host for PS1 and PS2 games, with the player's volume: [checked] is the check of a
+/// Starts one emulator host for PS1, PS2 and PS3 games, with the player's volume: [checked] is the check of a
 /// signed release's host ([RetroHostInstall.checked]), whose files the host holds until it exits.
 typedef RetroHostOpener = RetroHostSession Function(
   RetroHostInstall install, {
@@ -229,7 +264,7 @@ const retroMenuSections = {
   RetroOptionSection.advanced: ('retroMenuAdvanced', 'retroMenuAdvancedDetail'),
 };
 
-/// The launcher's own PS1 and PS2 emulators, once set up (emulator_pages.dart): discs played in the
+/// The launcher's own PS1, PS2 and PS3 emulators, once set up (emulator_pages.dart): discs played in the
 /// launcher's window through the emulator host, with the launcher's controllers and keyboard, and
 /// the game's menu on PS.
 extension RetroHostPlaying on AppModel {
@@ -253,12 +288,12 @@ extension RetroHostPlaying on AppModel {
   static const runsUnchecked = retroHostBuild != RetroHostBuild.release;
 
   /// Whether [platform]'s discs play in the emulator host: PS1 with its setting on and a host found,
-  /// PS2 with its own setting on and a host that has LRPS2 beside it. Otherwise they go to the
+  /// PS2 and PS3 with their own settings on and a host that has their core beside it. Otherwise they go to the
   /// emulator chosen in Settings › Emulators, as before.
   bool playsInHost(RetroPlatform platform) => switch (platform) {
     RetroPlatform.ps1 => preferences.retroHostPs1 && retroHostInstall != null,
     RetroPlatform.ps2 => preferences.retroHostPs2 && retroHostInstall?.ps2Core != null,
-    RetroPlatform.ps3 => false,
+    RetroPlatform.ps3 => preferences.retroHostPs3 && retroHostInstall?.ps3Core != null,
   };
 
   /// Whether [platform]'s discs can be played now: in the host, or in the emulator chosen.
@@ -303,7 +338,15 @@ extension RetroHostPlaying on AppModel {
     rescan();
   }
 
-  /// Starts [game]'s PS1 or PS2 disc in a new emulator host and shows it in the launcher's window.
+  /// Turns PS3 discs in the host on or off.
+  void setRetroHostPs3(bool enabled) {
+    if (preferences.retroHostPs3 == enabled) return;
+    preferences.retroHostPs3 = enabled;
+    savePreferences();
+    _changed();
+  }
+
+  /// Starts [game]'s PS1, PS2 or PS3 disc in a new emulator host and shows it in the launcher's window.
   Future<void> _playInHost(Game game, RetroDisc disc) async {
     if (starting != null || running != null || retroPlay != null) return;
     if (retroHostDownload.installing) {
@@ -311,7 +354,11 @@ extension RetroHostPlaying on AppModel {
       return;
     }
     final install = retroHostInstall;
-    if (install == null || (disc.platform == RetroPlatform.ps2 && install.ps2Core == null)) return;
+    if (install?.coreFor(retroConsoleOf(disc.platform)) == null) return;
+    if (disc.platform == RetroPlatform.ps3 && ps3Firmware.adding) {
+      show(T.text('retroHostPs3FirmwareAddingDetail'));
+      return;
+    }
     final allowed = together.family.beforePlay(game);
     if (!(allowed is bool ? allowed : await allowed) || starting != null || running != null || retroPlay != null) {
       return;
@@ -332,7 +379,7 @@ extension RetroHostPlaying on AppModel {
       return;
     }
     try {
-      await _playInHeldHost(game, disc, install);
+      await _playInHeldHost(game, disc, install!);
     } finally {
       retroHostDownload.releaseStart();
     }
@@ -341,11 +388,12 @@ extension RetroHostPlaying on AppModel {
   /// [_playInHost] once the installed host is held for the start, so no download replaces it
   /// between its check and the game's play being set.
   Future<void> _playInHeldHost(Game game, RetroDisc disc, RetroHostInstall install) async {
-    final ps2 = disc.platform == RetroPlatform.ps2;
+    final console = retroConsoleOf(disc.platform);
+    final core = install.coreFor(console)!;
     final volume = preferences.retroHostVolume / 100;
     final muted = preferences.retroHostMuted;
     final recheck = install.checked && retroHostKeeper.keeps(program: install.host);
-    if (recheck && !await _recheckKeptRetroHost(install, ps2: ps2)) return;
+    if (recheck && !await _recheckKeptRetroHost(install, disc.platform)) return;
     final kept = retroHostKeeper.take(program: install.host);
     final RetroHostSession session;
     if (kept != null) {
@@ -355,7 +403,7 @@ extension RetroHostPlaying on AppModel {
       RetroHostChecked? checked;
       if (install.checked) {
         try {
-          checked = await _checkRetroHost(install, ps2: ps2);
+          checked = await _checkRetroHost(install, disc.platform);
         } on RetroHostReleaseFailure {
           return;
         }
@@ -363,10 +411,10 @@ extension RetroHostPlaying on AppModel {
           checked?.release();
           return;
         }
-        if (ps2 && checked?.ps2Core == null) {
-          checked?.release();
-          _padLog?.call('emulator host: ${install.host} has no checked PS2 core');
-          show(T.text(retroHostNoPs2Problem));
+        if (checked != null && !checked.cores.contains(core)) {
+          checked.release();
+          _padLog?.call('emulator host: ${install.host} has no checked $console core');
+          show(T.text(retroHostNoCoreProblem(console)));
           return;
         }
       }
@@ -379,7 +427,6 @@ extension RetroHostPlaying on AppModel {
         return;
       }
     }
-    final core = ps2 ? install.ps2Core! : install.core;
     final host = RetroHostGame(session, statusEvery: retroStatusEvery, volume: volume, muted: muted);
     if (kept != null) unawaited(host.setVolume(level: volume, muted: muted));
     final settings = currentSettings(game);
@@ -399,7 +446,7 @@ extension RetroHostPlaying on AppModel {
           ..vibration = preferences.controllerVibration;
     final menu = RetroGameMenu(host, controls: controls);
     final discPath = p.normalize(disc.path);
-    final states = p.normalize(paths.retroStates(game.titleId, ps2: ps2));
+    final states = p.normalize(paths.retroStates(game.titleId, console: console));
     final saveStates = RetroSaveStates(
       host,
       RetroStateFolder(folder: states, disc: discPath),
@@ -417,7 +464,7 @@ extension RetroHostPlaying on AppModel {
       states: saveStates,
     );
     retroPlay = play;
-    final auto = !ps2 && !preferences.retroHostOptions.containsKey(retroResolutionKeyPs1);
+    final auto = play.ps1 && !preferences.retroHostOptions.containsKey(retroResolutionKeyPs1);
     if (auto) _startRetroAuto(play);
     host.addListener(_retroChanged);
     saveStates.addListener(_retroChanged);
@@ -431,15 +478,19 @@ extension RetroHostPlaying on AppModel {
     _padLog?.call('emulator host: ${install.host} plays ${disc.path}');
     await host.start(
       RetroHostStartRequest(
-        console: ps2 ? RetroConsole.ps2 : null,
+        console: play.ps1 ? null : console,
         core: core,
         disc: discPath,
         system: p.normalize(paths.retroSystem),
-        saves: p.normalize(ps2 ? paths.retroPs2Saves : paths.retroSaves),
-        states: states,
+        saves: p.normalize(switch (disc.platform) {
+          RetroPlatform.ps1 => paths.retroSaves,
+          RetroPlatform.ps2 => paths.retroPs2Saves,
+          RetroPlatform.ps3 => paths.retroPs3Saves,
+        }),
+        states: disc.platform == RetroPlatform.ps3 ? null : states,
         options: retroStartOptions(
           preferences.retroHostOptions,
-          ps2: ps2,
+          console: console,
           game: preferences.retroHostGameOptions[game.titleId] ?? const {},
         ),
       ),
@@ -487,7 +538,7 @@ extension RetroHostPlaying on AppModel {
   /// host"), whose files then stay held until that host has exited; null for the debug host. A
   /// host that fails them is not started: the player is told to download it again, and its row in
   /// Settings › Emulators offers it again.
-  Future<RetroHostChecked?> _checkRetroHost(RetroHostInstall install, {required bool ps2}) async {
+  Future<RetroHostChecked?> _checkRetroHost(RetroHostInstall install, RetroPlatform platform) async {
     if (!install.checked) return null;
     try {
       return await retroHostDownload.store.check();
@@ -495,7 +546,12 @@ extension RetroHostPlaying on AppModel {
       final file = failure.file == null ? '' : ' (${failure.file} failed)';
       _padLog?.call('emulator host: ${install.host} failed its check$file: ${failure.message}');
       retroHostDownload.failedCheck(failure.message);
-      if (!_disposed) show(T.text(ps2 ? 'retroHostPs2CheckFailed' : 'retroHostCheckFailed'));
+      final words = switch (platform) {
+        RetroPlatform.ps1 => 'retroHostCheckFailed',
+        RetroPlatform.ps2 => 'retroHostPs2CheckFailed',
+        RetroPlatform.ps3 => 'retroHostPs3CheckFailed',
+      };
+      if (!_disposed) show(T.text(words));
       rethrow;
     }
   }
@@ -506,9 +562,9 @@ extension RetroHostPlaying on AppModel {
   /// The start holds the installed host ([RetroHostDownloadModel.holdForStart]) and the host stays
   /// in [retroHostKeeper] meanwhile; it is taken only once the check passed. One that fails is shut
   /// down through the keeper, which a download waits for. False when no game may start.
-  Future<bool> _recheckKeptRetroHost(RetroHostInstall install, {required bool ps2}) async {
+  Future<bool> _recheckKeptRetroHost(RetroHostInstall install, RetroPlatform platform) async {
     try {
-      (await _checkRetroHost(install, ps2: ps2))?.release();
+      (await _checkRetroHost(install, platform))?.release();
     } on RetroHostReleaseFailure {
       unawaited(retroHostKeeper.shutdown());
       return false;
@@ -569,7 +625,7 @@ extension RetroHostPlaying on AppModel {
   /// reply and its stop then reports that ending.
   void _warnRetroCardAfterLoad(RetroPlay play) {
     final status = play.host.status;
-    if (play.ps2 || play.loadCardWarned || !play.states.loadAnsweredFalse) return;
+    if (!play.ps1 || play.loadCardWarned || !play.states.loadAnsweredFalse) return;
     if (status == null || !status.ended || status.errorCode != RetroErrorCode.other) return;
     play.loadCardWarned = true;
     show(T.text('retroStateCardAfterEnd'));
@@ -666,7 +722,7 @@ extension RetroHostPlaying on AppModel {
         unawaited(closeRetroGame());
       } else if (command == Command.options && retroBiosNeeded(problem) != null) {
         sounds.play(Cue.select);
-        unawaited(biosModel(retroBiosNeeded(problem)!)!.choose());
+        unawaited(chooseSystemFile(retroBiosNeeded(problem)!));
       }
       return true;
     }
@@ -730,7 +786,11 @@ extension RetroHostPlaying on AppModel {
           PanelRow(
             id: 'section-${section.name}',
             title: T.text(title),
-            detail: section == RetroOptionSection.graphics ? _retroGraphicsSectionDetail(play) : T.text(detail),
+            detail: switch (section) {
+              RetroOptionSection.graphics => _retroGraphicsSectionDetail(play),
+              RetroOptionSection.console when play.console == RetroConsole.ps3 => T.text('retroMenuConsolePs3Detail'),
+              _ => T.text(detail),
+            },
             kind: ActionRow(() => _openRetroMenuSection(play, section)),
           ),
       PanelRow(
@@ -763,7 +823,7 @@ extension RetroHostPlaying on AppModel {
   PanelRow? _retroResolutionRow(RetroPlay play) {
     final choice = play.menu.resolution;
     if (choice == null) return null;
-    final offersAuto = !play.ps2 && play.host.reportsPerformance;
+    final offersAuto = play.ps1 && play.host.reportsPerformance;
     final auto = offersAuto && play.auto != null;
     return PanelRow(
       id: 'resolution',
@@ -855,7 +915,7 @@ extension RetroHostPlaying on AppModel {
     if (choice == null || !latest()) return;
     final already = choice.values[choice.selected].value == value;
     if (!already && !await play.menu.chooseResolution(value)) {
-      final onAuto = !play.ps2 && play.host.reportsPerformance && !preferences.retroHostOptions.containsKey(choice.key);
+      final onAuto = play.ps1 && play.host.reportsPerformance && !preferences.retroHostOptions.containsKey(choice.key);
       if (onAuto && latest() && !play.over && play.auto == null) _startRetroAuto(play);
       return;
     }
@@ -972,7 +1032,7 @@ extension RetroHostPlaying on AppModel {
         detail: T.text(
           !states.anySaved
               ? 'retroMenuNoStatesDetail'
-              : (play.ps2 ? 'retroMenuLoadStateDetail' : 'retroMenuLoadStatePs1Detail'),
+              : (play.ps1 ? 'retroMenuLoadStatePs1Detail' : 'retroMenuLoadStateDetail'),
         ),
         kind: states.anySaved ? ActionRow(() => _openRetroStatePage(play, RetroStatePage.load)) : const InfoRow(''),
       ),

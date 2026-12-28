@@ -13,9 +13,9 @@ import 'retro_host_core_download_model.dart';
 
 /// The PS1 emulator host as a managed download, as ffmpeg is: Settings › Emulators offers it from
 /// the host repository's signed releases, the player presses to download or update it, and it is
-/// checked on download and before every game ([RetroHostStore]). The PS2 emulator is a download of
-/// its own from the same release ([ps2]): either can be set up first, or alone, and the player
-/// never has to know that they share a host. A debug build that runs the
+/// checked on download and before every game ([RetroHostStore]). The PS2 and PS3 emulators are
+/// downloads of their own from the same release ([cores]). Each can be set up first, or alone, and
+/// the player never has to know that they share a host. A debug build that runs the
 /// host `ANYPS5_RETRO_HOST` names offers none.
 class RetroHostDownloadModel {
   RetroHostDownloadModel(this.app)
@@ -33,6 +33,15 @@ class RetroHostDownloadModel {
 
   /// The PS2 emulator, LRPS2, added beside the installed host from its release.
   late final ps2 = RetroHostCoreDownloadModel(this, RetroHostCorePackage.lrps2);
+
+  /// The PS3 emulator, parallel-ps3, added in the same way.
+  late final ps3 = RetroHostCoreDownloadModel(this, RetroHostCorePackage.ps3);
+
+  /// The core packages' downloads, in the order Settings › Emulators lists them.
+  late final cores = [ps2, ps3];
+
+  /// A core package is being downloaded or removed: nothing else changes the host's folder.
+  bool get coreBusy => cores.any((core) => core.busy);
 
   /// The installed host to start, as [RetroHostStore.installed] last found it; checked before each
   /// start all the same.
@@ -137,7 +146,7 @@ class RetroHostDownloadModel {
   /// [asking], that package's: added in the same step, turned on, and spoken of instead of PS1. With [turnOn] the emulator is
   /// turned on even where its files were there before, as when a damaged one is set up again.
   Future<void> download({RetroHostCoreDownloadModel? asking, bool turnOn = false}) async {
-    if (downloading || ps2.busy || _closed) return;
+    if (downloading || coreBusy || _closed) return;
     final source = app.services.retroHostReleases;
     if (source == null || store.system == null) return;
     if (hostInUse) {
@@ -147,7 +156,7 @@ class RetroHostDownloadModel {
     final cancel = DownloadCancel();
     _cancel = cancel;
     _asking = asking;
-    final words = asking == null ? 'retroHost' : 'retroHostPs2';
+    final words = asking?.words ?? 'retroHost';
     void failed(String? reason, {bool notYet = false}) {
       if (asking == null) {
         error = reason;
@@ -165,18 +174,21 @@ class RetroHostDownloadModel {
     final before = store.version;
     final had = store.installedCores;
     final adding = asking != null && !had.contains(asking.core);
-    final cores = {...had, if (asking != null) asking.core};
+    final wanted = {...had, if (asking != null) asking.core};
     var shown = -1;
     try {
       final release = RetroHostStore.newest(await source.all());
       final offered = release == null ? null : RetroHostVersion.tryParse(release.version);
-      // A newer release without the PS2 emulator added here is not taken: it would remove it.
-      final losesPs2 = release != null && offered != null && had.contains(ps2.core) && !ps2.isIn(release, offered);
+      // A newer release without an emulator added here is not taken: it would remove it.
+      final losesCore =
+          release != null &&
+          offered != null &&
+          [ps2, ps3].any((package) => had.contains(package.core) && !package.isIn(release, offered));
       if (!adding &&
           before != null &&
           broken == null &&
           offered != null &&
-          (offered.compareTo(before) <= 0 || losesPs2) &&
+          (offered.compareTo(before) <= 0 || losesCore) &&
           await _installedPassesCheck()) {
         app.show(T.format('${words}UpToDate', ['$before']));
         return;
@@ -186,7 +198,7 @@ class RetroHostDownloadModel {
       }
       final download = await store.fetch(
         release,
-        cores: cores,
+        cores: wanted,
         cancel: cancel,
         onProgress: (next) {
           progress = next;
@@ -210,7 +222,7 @@ class RetroHostDownloadModel {
       app.refresh();
       final RetroHostVersion version;
       try {
-        version = await store.putInPlace(download, cores: cores);
+        version = await store.putInPlace(download, cores: wanted);
       } finally {
         lookAgain();
       }
@@ -218,15 +230,15 @@ class RetroHostDownloadModel {
       if (asking == null) {
         if (before == null || turnOn) app.setRetroHostPs1(true);
       } else if (adding || turnOn) {
-        app.setRetroHostPs2(true);
+        asking.enable();
       }
       app.sounds.play(Cue.unlocked);
-      final dropped = cores.difference(store.installedCores);
-      app.show(
-        dropped.contains(RetroHostCorePackage.lrps2)
-            ? T.text('retroHostPs2Dropped')
-            : T.format('${words}Ready', ['$version']),
-      );
+      final kept = store.installedCores;
+      final dropped = [
+        for (final core in cores)
+          if (had.contains(core.core) && !kept.contains(core.core)) core.droppedText,
+      ];
+      app.show(dropped.isEmpty ? T.format('${words}Ready', ['$version']) : dropped.join(' '));
     } on FileSystemException catch (failure) {
       final reason = failure.osError?.message ?? failure.message;
       failed(reason);
@@ -255,7 +267,7 @@ class RetroHostDownloadModel {
   /// Removes the PS1 emulator: PS1 games no longer play in it, and the host goes too unless the
   /// PS2 emulator runs on it. The PS1 BIOS, memory cards and save states stay.
   Future<void> remove() async {
-    if (installed == null || downloading || installing || ps2.busy || _closed) return;
+    if (installed == null || downloading || installing || coreBusy || _closed) return;
     if (hostInUse) {
       app.show(T.text('retroHostDownloadCloseGame'));
       return;
@@ -307,7 +319,9 @@ class RetroHostDownloadModel {
   void close() {
     _closed = true;
     cancel();
-    ps2.cancel();
+    for (final core in cores) {
+      core.cancel();
+    }
   }
 
   /// A game plays in a host, or one is starting.
@@ -353,7 +367,7 @@ class RetroHostDownloadModel {
 
   /// The row that removes the PS1 emulator, once it is set up and nothing changes the host.
   List<PanelRow> removeRows({required bool uncheckedHost, required bool setUpBefore}) {
-    if (uncheckedHost || _installed == null || !setUpBefore || downloading || installing || ps2.busy) return const [];
+    if (uncheckedHost || _installed == null || !setUpBefore || downloading || installing || coreBusy) return const [];
     return [
       PanelRow(
         id: 'retro-host-remove',
