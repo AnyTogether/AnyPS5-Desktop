@@ -74,7 +74,7 @@ extension EmulatorPages on AppModel {
         detail: chosen ?? T.text('retroChooseExecutable'),
         kind: ActionRow(() => unawaited(chooseStandaloneEmulator(platform))),
       ),
-      ..._removeEmulatorRows(platform, chosen: chosen),
+      ..._removeEmulatorRows(platform),
     ];
   }
 
@@ -112,25 +112,28 @@ extension EmulatorPages on AppModel {
     ];
   }
 
-  List<PanelRow> _removeEmulatorRows(RetroPlatform platform, {required String? chosen}) {
+  List<PanelRow> _removeEmulatorRows(RetroPlatform platform) {
     final unchecked = retroHostUnchecked != null;
     return switch (platform) {
       RetroPlatform.ps1 => retroHostDownload.removeRows(
         uncheckedHost: unchecked,
-        setUpBefore: _ownEmulatorSetUp(platform, chosen: chosen),
+        setUpBefore: retroHostDownload.ps1SetUp,
       ),
       RetroPlatform.ps2 => retroHostDownload.ps2.removeRows(uncheckedHost: unchecked),
       RetroPlatform.ps3 => const [],
     };
   }
 
-  /// Whether [platform]'s page set up the launcher's own emulator, which may have been [chosen]
-  /// against since: PS1's is kept apart from the host, which can be there for PS2 alone.
-  bool _ownEmulatorSetUp(RetroPlatform platform, {required String? chosen}) => switch (platform) {
-    RetroPlatform.ps1 => retroHostDownload.ps1SetUp,
-    RetroPlatform.ps2 => _ownEmulatorOn(platform) || chosen != null,
-    RetroPlatform.ps3 => false,
-  };
+  /// Whether [platform]'s page shows the launcher's own emulator as set up, which another may have
+  /// been [chosen] against since: PS1's is kept apart from the host, which can be there for PS2
+  /// alone. Turned off with no other to play its games (Restore All), it is offered again.
+  bool _ownEmulatorSetUp(RetroPlatform platform, {required String? chosen}) =>
+      (_ownEmulatorOn(platform) || chosen != null) &&
+      switch (platform) {
+        RetroPlatform.ps1 => retroHostDownload.ps1SetUp,
+        RetroPlatform.ps2 => true,
+        RetroPlatform.ps3 => false,
+      };
 
   /// Whether the launcher's own emulator for [platform] is on this computer: for PS1, the host set
   /// up from its page, or the unchecked host.

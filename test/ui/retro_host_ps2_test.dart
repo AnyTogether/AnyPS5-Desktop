@@ -519,6 +519,29 @@ void main() {
         (await model.retroHostDownload.store.check()).release();
       });
 
+      test('after Restore All each emulator is offered again, and turned on without a download', () async {
+        github.releases.add(retroHostFixtureRelease(ps2: true));
+        launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
+        final model = launcher.model;
+        await model.retroHostDownload.ps2.add();
+        await model.retroHostDownload.setUp();
+        final seen = github.requests.length;
+        model.resetSettingsSection('emulators');
+        for (final (platform, title, toast) in [
+          (RetroPlatform.ps1, 'retroHostDownload', 'retroHostReady'),
+          (RetroPlatform.ps2, 'retroHostPs2Download', 'retroHostPs2Ready'),
+        ]) {
+          expect(model.playsInHost(platform), isFalse);
+          expect(model.emulatorStatus(platform), T.text('emulatorNotSetUp'));
+          final offer = launcher.emulatorPage(platform).first;
+          expect(offer.title, T.text(title));
+          (offer.kind as ActionRow).run();
+          await until(() => model.toast == T.format(toast, ['1.1.0']), const Duration(seconds: 10));
+          expect(model.playsInHost(platform), isTrue);
+        }
+        expect(github.requests, hasLength(seen), reason: 'its files are here');
+      });
+
       test('a newest release without the PS2 emulator installs nothing for PS2, and says so on its page', () async {
         github.releases.add(retroHostFixtureRelease());
         launcher = Ps1Launcher(hostFound: false, retroHostApi: github.api, ps2: true);
